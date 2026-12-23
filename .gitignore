@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env
+*.log
+.tmp/
+docs/
+README.md
+bas_goods_type.csv
+WH PO List.xlsx
+货架编码及分类摆放.xlsx
+api/sql/
+deploy/DEPLOY.md
+deploy/nginx-smart-wh.conf

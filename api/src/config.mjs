@@ -1,0 +1,70 @@
+import 'dotenv/config';
+
+const env = process.env;
+
+const asBool = (value, fallback) =>
+  value === undefined || value === '' ? fallback : String(value).toLowerCase() === 'true';
+
+const asNumber = (value, fallback) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+};
+
+export const config = {
+  host: env.API_HOST || '127.0.0.1',
+  port: asNumber(env.PORT, 3002),
+  corsOrigin: env.CORS_ORIGIN || 'http://localhost:5175',
+  auth: {
+    username: String(env.AUTH_USER ?? '').trim(),
+    password: env.AUTH_PASSWORD ?? '',
+    secret: env.AUTH_SECRET || '',
+    ttlHours: asNumber(env.AUTH_TTL_HOURS, 24),
+    secureCookie: asBool(env.COOKIE_SECURE, false),
+  },
+  /* Tài khoản khách dùng chung, chỉ xem dữ liệu — để cấp quản lý vẫn vào được
+     khi tài khoản riêng gặp sự cố. Tắt bằng GUEST_ENABLED=false. */
+  guest: {
+    enabled: asBool(env.GUEST_ENABLED, true),
+    username: String(env.GUEST_USER ?? 'guest').trim() || 'guest',
+    password: env.GUEST_PASSWORD ?? 'Guest@2026',
+  },
+  db: {
+    server: env.DB_SERVER || '',
+    port: asNumber(env.DB_PORT, 1433),
+    database: env.DB_NAME ?? '',
+    user: env.DB_USER || undefined,
+    password: env.DB_PASSWORD || undefined,
+    domain: env.DB_DOMAIN || undefined,
+    encrypt: asBool(env.DB_ENCRYPT, false),
+    trustServerCertificate: asBool(env.DB_TRUST_CERT, true),
+    options: {
+      requestTimeout: 60000,
+      ...(env.DB_INSTANCE ? { instanceName: env.DB_INSTANCE } : {}),
+    },
+  },
+  /* Máy chủ SQL thứ hai — nơi đặt bảng tồn kho bi_stock (khác máy chủ ERP).
+     Để trống BI_DB_SERVER thì phần tồn kho coi như chưa nối và dashboard giữ số mẫu.
+     Tài khoản: để trống BI_DB_USER / BI_DB_PASSWORD thì dùng luôn tài khoản của ERP
+     (cùng một login + mật khẩu trên cả hai máy chủ, cho dễ quản lý). */
+  biDb: {
+    server: env.BI_DB_SERVER || '',
+    port: asNumber(env.BI_DB_PORT, 1433),
+    database: env.BI_DB_NAME ?? '',
+    user: env.BI_DB_USER || env.DB_USER || undefined,
+    password: env.BI_DB_PASSWORD || env.DB_PASSWORD || undefined,
+    domain: env.BI_DB_DOMAIN || env.DB_DOMAIN || undefined,
+    encrypt: asBool(env.BI_DB_ENCRYPT, false),
+    trustServerCertificate: asBool(env.BI_DB_TRUST_CERT, true),
+    options: {
+      requestTimeout: 60000,
+      ...(env.BI_DB_INSTANCE ? { instanceName: env.BI_DB_INSTANCE } : {}),
+    },
+  },
+};
+
+
+/** Có cấu hình SQL Server hay chưa. Chưa có thì chạy bằng dữ liệu demo. */
+export const useDatabase = Boolean(config.db.server);
+
+/** Máy chủ tồn kho (bi_stock) đã khai báo chưa. */
+export const useBiDatabase = Boolean(config.biDb.server && config.biDb.database);

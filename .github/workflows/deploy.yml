@@ -1,0 +1,78 @@
+name: Deploy smart-wh
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-smart-wh
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 25
+
+    steps:
+      - name: Pull newest code
+        uses: actions/checkout@v4
+        with:
+          clean: false
+
+      - name: Install package API và UI
+        run: |
+          set -euo pipefail
+          npm ci --prefix api
+          npm ci --prefix ui
+
+      - name: Check lint
+        run: |
+          set -euo pipefail
+          npm run lint --prefix api
+          npm run lint --prefix ui
+
+      - name: Build UI
+        run: |
+          set -euo pipefail
+          npm run build --prefix ui
+          test -f ui/dist/index.html
+
+      - name: Sync build sang /home/germton/germton_services/smart-wh.5
+        run: |
+          set -euo pipefail
+          command -v rsync >/dev/null || { echo "::error::Thiếu rsync: sudo apt install -y rsync"; exit 1; }
+          # Chép bản vừa build từ thư mục runner sang thư mục chạy cố định.
+          # Giữ lại: .git, .env (mật khẩu) và dữ liệu người dùng sinh ra lúc chạy.
+          rsync -a --delete \
+            --exclude '.git' \
+            --exclude '.env' \
+            --exclude 'api/data/user-settings.json' \
+            --exclude 'api/data/data-mode.json' \
+            "$GITHUB_WORKSPACE/" /home/germton/germton_services/smart-wh.5/
+          ls -la /home/germton/germton_services/smart-wh.5 | head -n 10
+
+      - name: Restart API
+        run: |
+          set -euo pipefail
+          pm2 startOrReload /home/germton/germton_services/smart-wh.5/deploy/ecosystem.config.cjs --update-env
+          pm2 save
+          pm2 describe smart-wh-api | sed -n '1,12p'
+
+      - name: Check API live
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 20); do
+            if body=$(curl -fsS --max-time 5 http://127.0.0.1:4005/health); then
+              echo "health: $body"
+              echo "$body" | grep -q '"ok":true' || { echo "::error::API return error: $body"; exit 1; }
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::API no reply after 40s. View log:"
+          pm2 logs smart-wh-api --lines 40 --nostream || true
+          exit 1

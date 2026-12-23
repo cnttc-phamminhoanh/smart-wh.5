@@ -1,0 +1,79 @@
+import { useCallback, useEffect, useState } from 'react';
+
+import { api } from './api.js';
+import LoginPage from './components/LoginPage.jsx';
+import PoListPage from './PoListPage.jsx';
+import { useI18n } from './lib/i18n.jsx';
+
+function BootScreen() {
+  const { t } = useI18n();
+  return (
+    <div className="boot">
+      <div className="boot-card">
+        <div className="login-mascot">
+          <img src="/mascot.png" alt="" />
+        </div>
+        <div className="boot-dots" aria-hidden="true"><i /><i /><i /></div>
+        <div className="boot-label">{t('boot.connecting')}</div>
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  const { setPrimaryLang, clearPrimaryLang } = useI18n();
+  /* Áp ngôn ngữ chính của tài khoản; chưa đặt thì quay về mặc định (tiếng Trung). */
+  const applyUserLang = useCallback((value) => {
+    if (value === 'vi' || value === 'en' || value === 'zh') setPrimaryLang(value);
+    else clearPrimaryLang();
+  }, [setPrimaryLang, clearPrimaryLang]);
+  const [status, setStatus] = useState('loading');
+  const [session, setSession] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    api.me()
+      .then((result) => {
+        if (!active) return;
+        setSession(result);
+        applyUserLang(result?.lang ?? result?.user?.lang);
+        setStatus('ready');
+      })
+      .catch(() => {
+        if (active) setStatus('guest');
+      });
+    return () => { active = false; };
+  }, [applyUserLang]);
+
+  const logout = async () => {
+    try {
+      await api.logout();
+    } finally {
+      setSession(null);
+      setStatus('guest');
+    }
+  };
+
+  if (status === 'loading') return <BootScreen />;
+
+  if (!session?.user) {
+    return (
+      <LoginPage
+        onLogin={(result) => {
+          setSession(result);
+          applyUserLang(result?.lang ?? result?.user?.lang);
+          setStatus('ready');
+        }}
+      />
+    );
+  }
+
+  return (
+    <PoListPage
+      user={session.user}
+      mode={session.mode ?? 'demo'}
+      onModeChange={(mode) => setSession((current) => (current ? { ...current, mode } : current))}
+      onLogout={logout}
+    />
+  );
+}

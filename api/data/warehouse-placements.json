@@ -1,0 +1,1005 @@
+{
+  "F3": {
+    "GIF3-D14-1-1": [
+      {
+        "key": "POGI261112026|2|M11101L00022",
+        "po_no": "POGI261112026",
+        "po_id": 2,
+        "mat_no": "M11101L00022",
+        "mat_name": "SNP Terry TE10480 Regular Finish BL104315 Chambray Shirt-82C18P245G-64inch cuttable width",
+        "qty": 154,
+        "unit": "",
+        "at": "2026-12-04T09:47:37.741Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-D14-2-1": [
+      {
+        "key": "POGI261112023|1|M11101L00022",
+        "po_no": "POGI261112023",
+        "po_id": 1,
+        "mat_no": "M11101L00022",
+        "mat_name": "SNP Terry TE10480 Regular Finish BL104315 Chambray Shirt-82C18P245G-64inch cuttable width",
+        "qty": 1034,
+        "unit": "",
+        "at": "2026-12-04T09:47:37.803Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-D14-3-1": [
+      {
+        "key": "POGI261112014|2|M11101L00022",
+        "po_no": "POGI261112014",
+        "po_id": 2,
+        "mat_no": "M11101L00022",
+        "mat_name": "SNP Terry TE10480 Regular Finish BL104315 Chambray Shirt-82C18P245G-64inch cuttable width",
+        "qty": 148,
+        "unit": "",
+        "at": "2026-12-04T09:47:37.831Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-D14-4-1": [
+      {
+        "key": "POGI261112013|2|M11101L00022",
+        "po_no": "POGI261112013",
+        "po_id": 2,
+        "mat_no": "M11101L00022",
+        "mat_name": "SNP Terry TE10480 Regular Finish BL104315 Chambray Shirt-82C18P245G-64inch cuttable width",
+        "qty": 1494,
+        "unit": "",
+        "at": "2026-12-04T09:47:37.863Z",
+        "by": "demo"
+      },
+      {
+        "key": "POGI261112008|2|M11101L00022",
+        "po_no": "POGI261112008",
+        "po_id": 2,
+        "mat_no": "M11101L00022",
+        "mat_name": "SNP Terry TE10480 Regular Finish BL104315 Chambray Shirt-82C18P245G-64inch cuttable width",
+        "qty": 10943,
+        "unit": "",
+        "at": "2026-12-04T09:47:37.863Z",
+        "by": "demo"
+      },
+      {
+        "key": "POGI261112006|1|M11101L00022",
+        "po_no": "POGI261112006",
+        "po_id": 1,
+        "mat_no": "M11101L00022",
+        "mat_name": "SNP Terry TE10480 Regular Finish BL104315 Chambray Shirt-82C18P245G-64inch cuttable width",
+        "qty": 8094,
+        "unit": "",
+        "at": "2026-12-04T09:47:37.863Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A1-1-1": [
+      {
+        "key": "POGI261112028|2|M11101P00019",
+        "po_no": "POGI261112028",
+        "po_id": 2,
+        "mat_no": "M11101P00019",
+        "mat_name": "SNP Terry TE10480 Regular Finish PK33814 Lily Rose 82C18P245G-64inch cuttable width",
+        "qty": 102,
+        "unit": "",
+        "at": "2026-12-04T09:50:03.793Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A1-2-1": [
+      {
+        "key": "POGI261112017|2|M11101P00019",
+        "po_no": "POGI261112017",
+        "po_id": 2,
+        "mat_no": "M11101P00019",
+        "mat_name": "SNP Terry TE10480 Regular Finish PK33814 Lily Rose 82C18P245G-64inch cuttable width",
+        "qty": 41,
+        "unit": "",
+        "at": "2026-12-04T09:50:03.832Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A1-3-1": [
+      {
+        "key": "POGI261112015|2|M11101P00019",
+        "po_no": "POGI261112015",
+        "po_id": 2,
+        "mat_no": "M11101P00019",
+        "mat_name": "SNP Terry TE10480 Regular Finish PK33814 Lily Rose 82C18P245G-64inch cuttable width",
+        "qty": 1747,
+        "unit": "",
+        "at": "2026-12-04T09:50:03.863Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A1-4-1": [
+      {
+        "key": "POGI261112009|2|M11101P00019",
+        "po_no": "POGI261112009",
+        "po_id": 2,
+        "mat_no": "M11101P00019",
+        "mat_name": "SNP Terry TE10480 Regular Finish PK33814 Lily Rose 82C18P245G-64inch cuttable width",
+        "qty": 10556,
+        "unit": "",
+        "at": "2026-12-04T09:50:03.898Z",
+        "by": "demo"
+      },
+      {
+        "key": "POGI261112007|1|M11101P00019",
+        "po_no": "POGI261112007",
+        "po_id": 1,
+        "mat_no": "M11101P00019",
+        "mat_name": "SNP Terry TE10480 Regular Finish PK33814 Lily Rose 82C18P245G-64inch cuttable width",
+        "qty": 10136,
+        "unit": "",
+        "at": "2026-12-04T09:50:03.898Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A2-1-1": [
+      {
+        "key": "POGI261019010|1|M11201C00144",
+        "po_no": "POGI261019010",
+        "po_id": 1,
+        "mat_no": "M11201C00144",
+        "mat_name": "1x1 Non FR Polyester RIB Regular Finish RI10333 BR91119 Jute-100P230G-65 inch cuttable width",
+        "qty": 17,
+        "unit": "",
+        "at": "2026-12-04T09:50:32.809Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A2-2-1": [
+      {
+        "key": "POGI261019010|3|M11201C00144",
+        "po_no": "POGI261019010",
+        "po_id": 3,
+        "mat_no": "M11201C00144",
+        "mat_name": "1x1 Non FR Polyester RIB Regular Finish RI10333 BR91119 Jute-100P230G-65 inch cuttable width",
+        "qty": 29,
+        "unit": "",
+        "at": "2026-12-04T09:50:32.842Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A2-3-1": [
+      {
+        "key": "POGI261019010|5|M11201C00144",
+        "po_no": "POGI261019010",
+        "po_id": 5,
+        "mat_no": "M11201C00144",
+        "mat_name": "1x1 Non FR Polyester RIB Regular Finish RI10333 BR91119 Jute-100P230G-65 inch cuttable width",
+        "qty": 326,
+        "unit": "",
+        "at": "2026-12-04T09:50:32.872Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A2-4-1": [
+      {
+        "key": "POGI261010001|1|M11201C00144",
+        "po_no": "POGI261010001",
+        "po_id": 1,
+        "mat_no": "M11201C00144",
+        "mat_name": "1x1 Non FR Polyester RIB Regular Finish RI10333 BR91119 Jute-100P230G-65 inch cuttable width",
+        "qty": 61,
+        "unit": "",
+        "at": "2026-12-04T09:50:32.904Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-B1-1-1": [
+      {
+        "key": "POGI261019002|4|M11201E00065",
+        "po_no": "POGI261019002",
+        "po_id": 4,
+        "mat_no": "M11201E00065",
+        "mat_name": "1x1 Silky Lightweight RIB RI10451 OR190728 Classic Persica-100C185G-66 inch cuttable width",
+        "qty": 2,
+        "unit": "",
+        "at": "2026-12-04T09:50:49.296Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-B1-1-2": [
+      {
+        "key": "POGI261019002|1|M11201E00065",
+        "po_no": "POGI261019002",
+        "po_id": 1,
+        "mat_no": "M11201E00065",
+        "mat_name": "1x1 Silky Lightweight RIB RI10451 OR190728 Classic Persica-100C185G-66 inch cuttable width",
+        "qty": 2,
+        "unit": "",
+        "at": "2026-12-04T09:50:49.325Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-B1-1-3": [
+      {
+        "key": "POGI261019001|1|M11201E00065",
+        "po_no": "POGI261019001",
+        "po_id": 1,
+        "mat_no": "M11201E00065",
+        "mat_name": "1x1 Silky Lightweight RIB RI10451 OR190728 Classic Persica-100C185G-66 inch cuttable width",
+        "qty": 5,
+        "unit": "",
+        "at": "2026-12-04T09:50:49.352Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-B1-1-4": [
+      {
+        "key": "POGI261010005|1|M11201E00065",
+        "po_no": "POGI261010005",
+        "po_id": 1,
+        "mat_no": "M11201E00065",
+        "mat_name": "1x1 Silky Lightweight RIB RI10451 OR190728 Classic Persica-100C185G-66 inch cuttable width",
+        "qty": 4,
+        "unit": "",
+        "at": "2026-12-04T09:50:49.378Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-B1-1-5": [
+      {
+        "key": "POGI261010004|4|M11201E00065",
+        "po_no": "POGI261010004",
+        "po_id": 4,
+        "mat_no": "M11201E00065",
+        "mat_name": "1x1 Silky Lightweight RIB RI10451 OR190728 Classic Persica-100C185G-66 inch cuttable width",
+        "qty": 20,
+        "unit": "",
+        "at": "2026-12-04T09:50:49.408Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-B1-1-6": [
+      {
+        "key": "POGI261010004|1|M11201E00065",
+        "po_no": "POGI261010004",
+        "po_id": 1,
+        "mat_no": "M11201E00065",
+        "mat_name": "1x1 Silky Lightweight RIB RI10451 OR190728 Classic Persica-100C185G-66 inch cuttable width",
+        "qty": 3,
+        "unit": "",
+        "at": "2026-12-04T09:50:49.440Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-B1-1-7": [
+      {
+        "key": "POGI261019006|1|M11201H00546",
+        "po_no": "POGI261019006",
+        "po_id": 1,
+        "mat_no": "M11201H00546",
+        "mat_name": "1x1 Silky Lightweight RIB RI10451 PRINT-CAR-SU27-ALL-NFA1007A-100C185G-66 inch cuttable width",
+        "qty": 754,
+        "unit": "",
+        "at": "2026-12-04T09:50:59.802Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-B1-1-8": [
+      {
+        "key": "POGI261019006|3|M11201H00546",
+        "po_no": "POGI261019006",
+        "po_id": 3,
+        "mat_no": "M11201H00546",
+        "mat_name": "1x1 Silky Lightweight RIB RI10451 PRINT-CAR-SU27-ALL-NFA1007A-100C185G-66 inch cuttable width",
+        "qty": 1187,
+        "unit": "",
+        "at": "2026-12-04T09:50:59.846Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-B1-2-1": [
+      {
+        "key": "POGI261019005|1|M11201H00546",
+        "po_no": "POGI261019005",
+        "po_id": 1,
+        "mat_no": "M11201H00546",
+        "mat_name": "1x1 Silky Lightweight RIB RI10451 PRINT-CAR-SU27-ALL-NFA1007A-100C185G-66 inch cuttable width",
+        "qty": 832,
+        "unit": "",
+        "at": "2026-12-04T09:50:59.880Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-B1-2-2": [
+      {
+        "key": "POGI261013002|1|M11201H00546",
+        "po_no": "POGI261013002",
+        "po_id": 1,
+        "mat_no": "M11201H00546",
+        "mat_name": "1x1 Silky Lightweight RIB RI10451 PRINT-CAR-SU27-ALL-NFA1007A-100C185G-66 inch cuttable width",
+        "qty": 2765,
+        "unit": "",
+        "at": "2026-12-04T09:50:59.915Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-1": [
+      {
+        "key": "POGI261016008|1|M11201H00547",
+        "po_no": "POGI261016008",
+        "po_id": 1,
+        "mat_no": "M11201H00547",
+        "mat_name": "1x1 Silky Lightweight Rib RI10451 CAR-SU27-ALL-NFA1004A-100C185G-66 inch cuttable width",
+        "qty": 203,
+        "unit": "",
+        "at": "2026-12-04T09:55:21.608Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-2": [
+      {
+        "key": "POGI261031001|1|M11201H00550",
+        "po_no": "POGI261031001",
+        "po_id": 1,
+        "mat_no": "M11201H00550",
+        "mat_name": "K2176-CVC 1x1RIB 60C/40P/180G-CW: 68inch - 782 SAIL W/ AOP B143 CWA *SEE ART PAGE*",
+        "qty": 2492,
+        "unit": "",
+        "at": "2026-12-04T09:55:21.642Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-3": [
+      {
+        "key": "POGI261031001|6|M11201H00551",
+        "po_no": "POGI261031001",
+        "po_id": 6,
+        "mat_no": "M11201H00551",
+        "mat_name": "K2176-CVC 1x1RIB 60C/40P/180G-CW: 68inch-782 SAIL W/ AOP_B153_CWA *SEE ART PAGE*",
+        "qty": 461,
+        "unit": "",
+        "at": "2026-12-04T09:55:21.672Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-4": [
+      {
+        "key": "POGI261031002|3|M11201H00553",
+        "po_no": "POGI261031002",
+        "po_id": 3,
+        "mat_no": "M11201H00553",
+        "mat_name": "K2176-1x1 CVC RIB 60C/40P180G-CW: 68 inch-782 SAIL W/ AOP_B139_CWF *SEE ART PAGE*",
+        "qty": 2476,
+        "unit": "",
+        "at": "2026-12-04T09:55:21.706Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-5": [
+      {
+        "key": "POGI261104006|4|M11201H00559",
+        "po_no": "POGI261104006",
+        "po_id": 4,
+        "mat_no": "M11201H00559",
+        "mat_name": "K2176-1x1 CVC RIB-60C/40P180G-CW:68 inch-782 SAIL W/AOP_B139_CWB",
+        "qty": 524,
+        "unit": "",
+        "at": "2026-12-04T09:55:21.732Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-6": [
+      {
+        "key": "POGI261104006|1|M11201H00560",
+        "po_no": "POGI261104006",
+        "po_id": 1,
+        "mat_no": "M11201H00560",
+        "mat_name": "K2176-1x1 CVC RIB-60C/40P180G-CW:68 inch-782 SAIL W/AOP_B139_CWC",
+        "qty": 392,
+        "unit": "",
+        "at": "2026-12-04T09:55:21.755Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-7": [
+      {
+        "key": "POGI261104006|7|M11201H00561",
+        "po_no": "POGI261104006",
+        "po_id": 7,
+        "mat_no": "M11201H00561",
+        "mat_name": "K2176-1x1 CVC RIB-60C/40P180G-CW:68 inch- 782 SAIL W/AOP_B139_CWE",
+        "qty": 392,
+        "unit": "",
+        "at": "2026-12-04T09:55:21.793Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-8": [
+      {
+        "key": "POGI261123007|1|M11201H00562",
+        "po_no": "POGI261123007",
+        "po_id": 1,
+        "mat_no": "M11201H00562",
+        "mat_name": "RI10451-1x1 Silky Lightweight Rib -100C190G-66 inch cuttable width-JOY-F27-ALL-NFA1065B",
+        "qty": 5732,
+        "unit": "",
+        "at": "2026-12-04T09:55:21.824Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-9": [
+      {
+        "key": "POGI261120007|1|M11201H00575",
+        "po_no": "POGI261120007",
+        "po_id": 1,
+        "mat_no": "M11201H00575",
+        "mat_name": "RRI15104-CVC 1x1 Rib-Union Dye, YD and True Heather Regular Finish 60C40P190G-66 inch cuttable width -COM-F27-ALL-NFA1292A",
+        "qty": 3882,
+        "unit": "",
+        "at": "2026-12-04T09:55:21.848Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-10": [
+      {
+        "key": "POGI260918002|1|M11201L00555",
+        "po_no": "POGI260918002",
+        "po_id": 1,
+        "mat_no": "M11201L00555",
+        "mat_name": "CVC 1x1RIB U1A DEEP ROYAL BLUE-60C/37P/3ELA180G-63 inch cuttable width K0375",
+        "qty": 33,
+        "unit": "",
+        "at": "2026-12-04T09:55:21.874Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-11": [
+      {
+        "key": "POGI261019002|5|M11201L00556",
+        "po_no": "POGI261019002",
+        "po_id": 5,
+        "mat_no": "M11201L00556",
+        "mat_name": "1x1 Silky Lightweight Rib RI10451 Silky TQ31562 Down Stream-100C185G-66inch cuttable width",
+        "qty": 512,
+        "unit": "",
+        "at": "2026-12-04T09:55:21.905Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-12": [
+      {
+        "key": "POGI261019002|2|M11201L00556",
+        "po_no": "POGI261019002",
+        "po_id": 2,
+        "mat_no": "M11201L00556",
+        "mat_name": "1x1 Silky Lightweight Rib RI10451 Silky TQ31562 Down Stream-100C185G-66inch cuttable width",
+        "qty": 574,
+        "unit": "",
+        "at": "2026-12-04T09:55:21.931Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-13": [
+      {
+        "key": "POGI261019001|2|M11201L00556",
+        "po_no": "POGI261019001",
+        "po_id": 2,
+        "mat_no": "M11201L00556",
+        "mat_name": "1x1 Silky Lightweight Rib RI10451 Silky TQ31562 Down Stream-100C185G-66inch cuttable width",
+        "qty": 1489,
+        "unit": "",
+        "at": "2026-12-04T09:55:21.961Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-14": [
+      {
+        "key": "POGI261010005|2|M11201L00556",
+        "po_no": "POGI261010005",
+        "po_id": 2,
+        "mat_no": "M11201L00556",
+        "mat_name": "1x1 Silky Lightweight Rib RI10451 Silky TQ31562 Down Stream-100C185G-66inch cuttable width",
+        "qty": 108,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.099Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-15": [
+      {
+        "key": "POGI261031001|2|M11201L00557",
+        "po_no": "POGI261031001",
+        "po_id": 2,
+        "mat_no": "M11201L00557",
+        "mat_name": "K1289-CVC 1X1 RIB 60C/37P/3ELA210G-CW: 61 inch- U89 GAME ROYAL",
+        "qty": 350,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.128Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-16": [
+      {
+        "key": "POGI261031001|3|M11201L00558",
+        "po_no": "POGI261031001",
+        "po_id": 3,
+        "mat_no": "M11201L00558",
+        "mat_name": "K2176-CVC 1x1RIB 60C/40P/180G-CW: 68inch - U89 GAME ROYAL",
+        "qty": 2266,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.160Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-17": [
+      {
+        "key": "POGI261102007|1|M11201L00563",
+        "po_no": "POGI261102007",
+        "po_id": 1,
+        "mat_no": "M11201L00563",
+        "mat_name": "K0257-1X1 RIB 97% COTTON/3% ELASTANE210G-CW: 68 inch-U6B DIFFUSED BLUE",
+        "qty": 142,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.191Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-18": [
+      {
+        "key": "POGI261120007|2|M11201L00565",
+        "po_no": "POGI261120007",
+        "po_id": 2,
+        "mat_no": "M11201L00565",
+        "mat_name": "RI15104-CVC 1x1 Rib-Union Dye, YD and True Heather Regular Finish-60C40P190G- 66 inch cuttable width-BL190735 Classic Vintage Blue",
+        "qty": 336,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.212Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-19": [
+      {
+        "key": "POGI261114010|1|M11201N00349",
+        "po_no": "POGI261114010",
+        "po_id": 1,
+        "mat_no": "M11201N00349",
+        "mat_name": "CVC 1x1 Rib-Union Dye, YD and True Heather RI15104 HT10218-60C40P190G-66 inch cuttable width",
+        "qty": 1159,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.242Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-20": [
+      {
+        "key": "POGI261111002|2|M11201N00382",
+        "po_no": "POGI261111002",
+        "po_id": 2,
+        "mat_no": "M11201N00382",
+        "mat_name": "1x1RIB X0L HEMP-60C/37P/3ELA270G-70 Inch cuttable width K3317",
+        "qty": 66,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.264Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-21": [
+      {
+        "key": "POGI261113002|1|M11201N00443",
+        "po_no": "POGI261113002",
+        "po_id": 1,
+        "mat_no": "M11201N00443",
+        "mat_name": "CVC 1x1 Rib-Union Dye, YD and True Heather RI15104 BK42537-60C40P190G-64 inch cuttable width",
+        "qty": 114,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.292Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-22": [
+      {
+        "key": "POGI261112018|1|M11201N00443",
+        "po_no": "POGI261112018",
+        "po_id": 1,
+        "mat_no": "M11201N00443",
+        "mat_name": "CVC 1x1 Rib-Union Dye, YD and True Heather RI15104 BK42537-60C40P190G-64 inch cuttable width",
+        "qty": 260,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.317Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-23": [
+      {
+        "key": "POGI261031001|7|M11201N00474",
+        "po_no": "POGI261031001",
+        "po_id": 7,
+        "mat_no": "M11201N00474",
+        "mat_name": "K2176-CVC 1x1 RIB 60C/40P/180G-CW: 68inch-X0L HEMP",
+        "qty": 425,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.346Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-1-24": [
+      {
+        "key": "POGI261031001|8|M11201N00476",
+        "po_no": "POGI261031001",
+        "po_id": 8,
+        "mat_no": "M11201N00476",
+        "mat_name": "K1289-CVC 1X1 RIB 60C/37P/3ELA210G-CW: 61 inch-X0L HEMP",
+        "qty": 66,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.378Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-1": [
+      {
+        "key": "POGI261123009|1|M11201N00477",
+        "po_no": "POGI261123009",
+        "po_id": 1,
+        "mat_no": "M11201N00477",
+        "mat_name": "RI15104-CVC 1x1RIB Union Dye YD and True Heather -60%Cotton40%Polyeste190G-68inch cuttable width-HT10213 Lighter Grey Heather",
+        "qty": 4439,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.408Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-2": [
+      {
+        "key": "POGI261120007|3|M11201N00482",
+        "po_no": "POGI261120007",
+        "po_id": 3,
+        "mat_no": "M11201N00482",
+        "mat_name": "RI15104-CVC 1x1 Rib-Union Dye, YD and True Heather-60C40P190G-68inch cuttable width- HT10218 Subtle Grey Heather",
+        "qty": 2054,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.432Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-3": [
+      {
+        "key": "POGI261121005|1|M11201P00319",
+        "po_no": "POGI261121005",
+        "po_id": 1,
+        "mat_no": "M11201P00319",
+        "mat_name": "RI10451-1x1 Silky Lightweight Rib 100C190G-CW: 66 inch-PK206848",
+        "qty": 7437,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.465Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-4": [
+      {
+        "key": "POGI261113004|4|M11201W00163",
+        "po_no": "POGI261113004",
+        "po_id": 4,
+        "mat_no": "M11201W00163",
+        "mat_name": "K0375 CVC 1x1RIB-60C/37P/3ELA180G--CW: 63 inch- 001 WHITE",
+        "qty": 10,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.493Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-5": [
+      {
+        "key": "POGI261104002|1|M11201W00163",
+        "po_no": "POGI261104002",
+        "po_id": 1,
+        "mat_no": "M11201W00163",
+        "mat_name": "K0375 CVC 1x1RIB-60C/37P/3ELA180G--CW: 63 inch- 001 WHITE",
+        "qty": 27,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.526Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-6": [
+      {
+        "key": "POGI261031006|1|M11201W00163",
+        "po_no": "POGI261031006",
+        "po_id": 1,
+        "mat_no": "M11201W00163",
+        "mat_name": "K0375 CVC 1x1RIB-60C/37P/3ELA180G--CW: 63 inch- 001 WHITE",
+        "qty": 75,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.563Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-7": [
+      {
+        "key": "POGI260918002|3|M11201W00163",
+        "po_no": "POGI260918002",
+        "po_id": 3,
+        "mat_no": "M11201W00163",
+        "mat_name": "K0375 CVC 1x1RIB-60C/37P/3ELA180G--CW: 63 inch- 001 WHITE",
+        "qty": 33,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.690Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-8": [
+      {
+        "key": "POGI261104002|3|M11201W00178",
+        "po_no": "POGI261104002",
+        "po_id": 3,
+        "mat_no": "M11201W00178",
+        "mat_name": "K0375-CVC 1X1 RIB 60C/37P/3ELA180G-CW: 63inch-782 SAIL",
+        "qty": 31,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.726Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-9": [
+      {
+        "key": "POGI261031005|1|M11201W00178",
+        "po_no": "POGI261031005",
+        "po_id": 1,
+        "mat_no": "M11201W00178",
+        "mat_name": "K0375-CVC 1X1 RIB 60C/37P/3ELA180G-CW: 63inch-782 SAIL",
+        "qty": 291,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.758Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-10": [
+      {
+        "key": "POGI261113008|1|M11201W00232",
+        "po_no": "POGI261113008",
+        "po_id": 1,
+        "mat_no": "M11201W00232",
+        "mat_name": "RI10333-1x1 Non FR Polyester RIB Regular Finish-100P230G-CW: 65inch-WH190750",
+        "qty": 515,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.792Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-11": [
+      {
+        "key": "POGI261111001|1|M11201W00232",
+        "po_no": "POGI261111001",
+        "po_id": 1,
+        "mat_no": "M11201W00232",
+        "mat_name": "RI10333-1x1 Non FR Polyester RIB Regular Finish-100P230G-CW: 65inch-WH190750",
+        "qty": 2289,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.822Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-12": [
+      {
+        "key": "POGI261019011|1|M11201W00233",
+        "po_no": "POGI261019011",
+        "po_id": 1,
+        "mat_no": "M11201W00233",
+        "mat_name": "1x1 Non FR Polyester RIB Regular Finish RI10333 WH190750 Classic Ivory-100P230G-65 inch cuttable width",
+        "qty": 31,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.856Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-13": [
+      {
+        "key": "POGI261012002|1|M11201W00233",
+        "po_no": "POGI261012002",
+        "po_id": 1,
+        "mat_no": "M11201W00233",
+        "mat_name": "1x1 Non FR Polyester RIB Regular Finish RI10333 WH190750 Classic Ivory-100P230G-65 inch cuttable width",
+        "qty": 166,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.894Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-14": [
+      {
+        "key": "POGI261114012|1|M11201W00262",
+        "po_no": "POGI261114012",
+        "po_id": 1,
+        "mat_no": "M11201W00262",
+        "mat_name": "1x1 Silky Lightweight RIB RI10451 WH190750 Classic Ivory -100C185G-66 inch cuttable width",
+        "qty": 2078,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.931Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-15": [
+      {
+        "key": "POGI261114003|1|M11201W00262",
+        "po_no": "POGI261114003",
+        "po_id": 1,
+        "mat_no": "M11201W00262",
+        "mat_name": "1x1 Silky Lightweight RIB RI10451 WH190750 Classic Ivory -100C185G-66 inch cuttable width",
+        "qty": 2399,
+        "unit": "",
+        "at": "2026-12-04T09:55:22.979Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-16": [
+      {
+        "key": "POGI261019009|10|M11201W00262",
+        "po_no": "POGI261019009",
+        "po_id": 10,
+        "mat_no": "M11201W00262",
+        "mat_name": "1x1 Silky Lightweight RIB RI10451 WH190750 Classic Ivory -100C185G-66 inch cuttable width",
+        "qty": 829,
+        "unit": "",
+        "at": "2026-12-04T09:55:23.016Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-17": [
+      {
+        "key": "POGI261019009|2|M11201W00262",
+        "po_no": "POGI261019009",
+        "po_id": 2,
+        "mat_no": "M11201W00262",
+        "mat_name": "1x1 Silky Lightweight RIB RI10451 WH190750 Classic Ivory -100C185G-66 inch cuttable width",
+        "qty": 191,
+        "unit": "",
+        "at": "2026-12-04T09:55:23.057Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-18": [
+      {
+        "key": "POGI261019009|6|M11201W00262",
+        "po_no": "POGI261019009",
+        "po_id": 6,
+        "mat_no": "M11201W00262",
+        "mat_name": "1x1 Silky Lightweight RIB RI10451 WH190750 Classic Ivory -100C185G-66 inch cuttable width",
+        "qty": 97,
+        "unit": "",
+        "at": "2026-12-04T09:55:23.096Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-19": [
+      {
+        "key": "POGI261015013|3|M11201W00262",
+        "po_no": "POGI261015013",
+        "po_id": 3,
+        "mat_no": "M11201W00262",
+        "mat_name": "1x1 Silky Lightweight RIB RI10451 WH190750 Classic Ivory -100C185G-66 inch cuttable width",
+        "qty": 206,
+        "unit": "",
+        "at": "2026-12-04T09:55:23.125Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-20": [
+      {
+        "key": "POGI261015013|1|M11201W00262",
+        "po_no": "POGI261015013",
+        "po_id": 1,
+        "mat_no": "M11201W00262",
+        "mat_name": "1x1 Silky Lightweight RIB RI10451 WH190750 Classic Ivory -100C185G-66 inch cuttable width",
+        "qty": 102,
+        "unit": "",
+        "at": "2026-12-04T09:55:23.158Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-21": [
+      {
+        "key": "POGI261015004|1|M11201W00262",
+        "po_no": "POGI261015004",
+        "po_id": 1,
+        "mat_no": "M11201W00262",
+        "mat_name": "1x1 Silky Lightweight RIB RI10451 WH190750 Classic Ivory -100C185G-66 inch cuttable width",
+        "qty": 97,
+        "unit": "",
+        "at": "2026-12-04T09:55:23.298Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-22": [
+      {
+        "key": "POGI261013005|1|M11201W00262",
+        "po_no": "POGI261013005",
+        "po_id": 1,
+        "mat_no": "M11201W00262",
+        "mat_name": "1x1 Silky Lightweight RIB RI10451 WH190750 Classic Ivory -100C185G-66 inch cuttable width",
+        "qty": 11521,
+        "unit": "",
+        "at": "2026-12-04T09:55:23.333Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-23": [
+      {
+        "key": "POGI261114003|2|M11201X00266",
+        "po_no": "POGI261114003",
+        "po_id": 2,
+        "mat_no": "M11201X00266",
+        "mat_name": "1x1 Silky Lightweight Rib RI10451 CAR-SU27-ALL-NFA1006H-100C185G-66 inch cuttable width (REPEAT: 0.125 inch)",
+        "qty": 487,
+        "unit": "",
+        "at": "2026-12-04T09:55:23.364Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-2-24": [
+      {
+        "key": "POGI261020007|1|M11201X00266",
+        "po_no": "POGI261020007",
+        "po_id": 1,
+        "mat_no": "M11201X00266",
+        "mat_name": "1x1 Silky Lightweight Rib RI10451 CAR-SU27-ALL-NFA1006H-100C185G-66 inch cuttable width (REPEAT: 0.125 inch)",
+        "qty": 111,
+        "unit": "",
+        "at": "2026-12-04T09:55:23.410Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-3-3": [
+      {
+        "key": "POGI261019009|11|M11201X00266",
+        "po_no": "POGI261019009",
+        "po_id": 11,
+        "mat_no": "M11201X00266",
+        "mat_name": "1x1 Silky Lightweight Rib RI10451 CAR-SU27-ALL-NFA1006H-100C185G-66 inch cuttable width (REPEAT: 0.125 inch)",
+        "qty": 157,
+        "unit": "",
+        "at": "2026-12-04T09:55:23.448Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-A4-3-1": [
+      {
+        "key": "POGI261019009|7|M11201X00266",
+        "po_no": "POGI261019009",
+        "po_id": 7,
+        "mat_no": "M11201X00266",
+        "mat_name": "1x1 Silky Lightweight Rib RI10451 CAR-SU27-ALL-NFA1006H-100C185G-66 inch cuttable width (REPEAT: 0.125 inch)",
+        "qty": 18,
+        "unit": "",
+        "at": "2026-12-04T09:55:23.481Z",
+        "by": "demo"
+      }
+    ],
+    "GIF3-B1-4-8": [
+      {
+        "key": "POGI261118002|1|M11201H00544",
+        "po_no": "POGI261118002",
+        "po_id": 1,
+        "mat_no": "M11201H00544",
+        "mat_name": "1x1 Silky Lightweight Rib RI10451 CAR-SU27-ALL-NFA1005A Silky 100% Cotton 185g-66inch cuttable width",
+        "qty": 328,
+        "unit": "",
+        "at": "2026-12-07T02:23:37.678Z",
+        "on": "2026-12-09",
+        "by": "10260"
+      }
+    ],
+    "GIF3-B1-4-7": [
+      {
+        "key": "POGI261118002|1|M11201H00544",
+        "po_no": "POGI261118002",
+        "po_id": 1,
+        "mat_no": "M11201H00544",
+        "mat_name": "1x1 Silky Lightweight Rib RI10451 CAR-SU27-ALL-NFA1005A Silky 100% Cotton 185g-66inch cuttable width",
+        "qty": 328,
+        "unit": "",
+        "at": "2026-12-07T02:23:37.707Z",
+        "on": "2026-12-09",
+        "by": "10260"
+      }
+    ]
+  },
+  "fill": {
+    "F3": {}
+  },
+  "updatedAt": "2026-12-07T02:28:03.273Z"
+}

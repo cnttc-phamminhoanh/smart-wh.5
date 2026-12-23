@@ -1,0 +1,336 @@
+import { useEffect, useState } from 'react';
+import {
+  X, Copy, ClipboardCheck, Boxes, CalendarDays, Layers, ChevronDown, Check,
+} from 'lucide-react';
+
+import StatusBadge from './StatusBadge.jsx';
+import { api } from '../api.js';
+import { shelfKeyOf } from '../lib/shelf.js';
+import MatCode from './MatCode.jsx';
+import {
+  formatNumber,
+  formatDate,
+  formatDateTime,
+  formatPercent,
+  formatUsd,
+  gapLabel,
+  gapTone,
+  gapNote,
+} from '../lib/format.js';
+import { useI18n } from '../lib/i18n.jsx';
+
+/** Số lượng kèm đơn vị tính ngay sau số (PCS, M, KG…), đơn vị nhỏ và nhạt hơn. */
+const formatQty = (qty, unit) => (
+  <>
+    {formatNumber(qty)}
+    {unit ? <i className="pd-unit">{unit}</i> : null}
+  </>
+);
+
+/** Số lô hiện sẵn trước khi phải bấm "xem tất cả". */
+const LOT_PREVIEW = 6;
+
+function Field({ label, value, mono = false }) {
+  const empty = value === null || value === undefined || value === '' || value === '–';
+  return (
+    <div className="pd-field">
+      <span className="pd-field-key">{label}</span>
+      <span className={['pd-field-val', mono ? 'is-mono' : '', empty ? 'is-empty' : ''].filter(Boolean).join(' ')}>
+        {empty ? '–' : value}
+      </span>
+    </div>
+  );
+}
+
+export default function PoDetailDrawer({ row, onClose, onPutaway }) {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+  const [putawayHint, setPutawayHint] = useState(false);
+  /* null = đang tải, [] = chưa lên kệ */
+  const [slots, setSlots] = useState(null);
+  /* Số lô của dòng PO: { lots, count, qty } — lấy từ phiếu báo nhận hàng bên ERP. */
+  const [lotsData, setLotsData] = useState(null);
+  const [lotsOpen, setLotsOpen] = useState(false);
+  const slotKey = row ? shelfKeyOf(row) : '';
+
+  useEffect(() => {
+    if (!slotKey) return undefined;
+    let alive = true;
+    setSlots(null);
+    api
+      .slotsOf(slotKey)
+      .then((result) => {
+        if (alive) setSlots(Array.isArray(result?.slots) ? result.slots : []);
+      })
+      .catch(() => {
+        if (alive) setSlots([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [slotKey]);
+
+  useEffect(() => {
+    if (!row?.po_no || !row?.mat_no) return undefined;
+    let alive = true;
+    setLotsData(null);
+    setLotsOpen(false);
+    api
+      .lotsOf({ po_no: row.po_no, mat_no: row.mat_no })
+      .then((result) => {
+        if (!alive) return;
+        setLotsData({
+          lots: Array.isArray(result?.lots) ? result.lots : [],
+          count: Number(result?.count) || 0,
+          qty: Number(result?.qty) || 0,
+        });
+      })
+      .catch(() => {
+        if (alive) setLotsData({ lots: [], count: 0, qty: 0 });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [row?.po_no, row?.mat_no]);
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previous;
+    };
+  }, [onClose]);
+
+  useEffect(() => {
+    setCopied(false);
+    setPutawayHint(false);
+  }, [row]);
+
+  if (!row) return null;
+
+  const poQty = Number(row.po_qty ?? 0);
+  const received = Number(row.temp_rcv_qty ?? 0);
+  const percent = poQty > 0 ? Math.min(Math.round((received / poQty) * 100), 100) : 0;
+  const failValue = Number(row.r_total_fail_qty ?? 0);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(row.po_no);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  const lots = lotsData?.lots ?? [];
+  const lotShown = lotsOpen ? lots : lots.slice(0, LOT_PREVIEW);
+
+  return (
+    <div className="po-modal-root" role="dialog" aria-modal="true" aria-label={t('drawer.aria', { po: row.po_no })}>
+      <div className="po-modal-backdrop" onClick={onClose} aria-hidden="true" />
+
+      <div className="pd">
+        <header className="pd-head">
+          <div className="pd-head-main">
+            <span className="pd-eyebrow">{t('drawer.eyebrow')}</span>
+            <h3 className="pd-no">{row.po_no}</h3>
+            <div className="pd-head-tags">
+              <span className="pd-idtag">ID #{row.po_id}</span>
+              <StatusBadge status={row.status_po} />
+            </div>
+          </div>
+          <div className="pd-head-tools">
+            <button
+              type="button"
+              className="pd-tool"
+              onClick={copy}
+              title={copied ? t('drawer.copied') : t('drawer.copy')}
+              aria-label={copied ? t('drawer.copied') : t('drawer.copy')}
+            >
+              {copied ? <ClipboardCheck size={14} /> : <Copy size={14} />}
+            </button>
+            <button type="button" className="pd-tool" onClick={onClose} aria-label={t('drawer.closeAria')} title={t('drawer.close')}>
+              <X size={15} />
+            </button>
+          </div>
+        </header>
+
+        <div className="pd-body">
+          <section className="pd-hero">
+            <h4 className="pd-hero-name">{row.mat_name || '—'}</h4>
+            <div className="pd-hero-meta">
+              <MatCode code={row.mat_no} />
+              <span className="pd-type">{row.mat_type || '—'}</span>
+              {row.mat_type_desc ? <span className="pd-type-desc">{row.mat_type_desc}</span> : null}
+            </div>
+          </section>
+
+          {/* 4 con số chính: một khối duy nhất, ngăn bằng đường kẻ mảnh cho đỡ rối mắt */}
+          <div className="pd-kpis">
+            <div className="pd-kpi">
+              <span className="pd-kpi-key">{t('col.qty')}</span>
+              <b className="pd-kpi-val">{formatQty(row.po_qty, row.po_unit_no)}</b>
+            </div>
+            <div className="pd-kpi">
+              <span className="pd-kpi-key">{t('col.tempRcvQty')}</span>
+              <b className="pd-kpi-val">{formatQty(row.temp_rcv_qty, row.temp_rcv_unit_no)}</b>
+              <span className="pd-kpi-sub">{percent}% {t('drawer.ofPo')}</span>
+            </div>
+            <div className="pd-kpi" data-tone={failValue > 0 ? 'bad' : undefined}>
+              <span className="pd-kpi-key">{t('col.failQty')}</span>
+              <b className="pd-kpi-val">{formatNumber(row.total_fail_qty)}</b>
+              <span className="pd-kpi-sub">{t('col.failPct')} {formatPercent(row.r_total_fail_qty)}</span>
+            </div>
+            <div className="pd-kpi">
+              <span className="pd-kpi-key">{t('col.tempRcvUsdShort')}</span>
+              <b className="pd-kpi-val is-money">{formatUsd(row.temp_rcv_usd)}</b>
+            </div>
+          </div>
+
+          {/* Số lô (made_lot): một PO có thể về nhiều lô, mỗi lô một dòng */}
+          <section className="pd-card pd-lots">
+            <div className="pd-card-head">
+              <h5>
+                <Layers size={12} />
+                {t('drawer.lots')}
+              </h5>
+              {lotsData && lotsData.count > 0 && (
+                <span className="pd-lots-sum">
+                  {t('drawer.lotCount', { n: lotsData.count })}
+                  <i>·</i>
+                  {formatNumber(lotsData.qty)} {lots[0]?.unit || ''}
+                </span>
+              )}
+            </div>
+
+            {lotsData === null ? (
+              <span className="pd-empty">{t('data.loading')}</span>
+            ) : lots.length === 0 ? (
+              <span className="pd-empty">{t('drawer.lotNone')}</span>
+            ) : (
+              <>
+                <div className="pd-lot-list" data-open={lotsOpen}>
+                  {lotShown.map((item) => (
+                    <div className="pd-lot" key={item.lot}>
+                      <span className="pd-lot-no">{item.lot}</span>
+                      <span className="pd-lot-qty">{formatNumber(item.qty)}<i>{item.unit}</i></span>
+                      <span className="pd-lot-date">{item.at ? formatDate(item.at) : '–'}</span>
+                      <span className="pd-lot-check" data-on={item.checked} title={item.checked ? t('drawer.lotChecked') : ''}>
+                        {item.checked ? <Check size={11} /> : null}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                {lots.length > LOT_PREVIEW && (
+                  <button type="button" className="pd-lot-more" onClick={() => setLotsOpen((v) => !v)}>
+                    <ChevronDown size={12} data-open={lotsOpen} />
+                    {lotsOpen ? t('drawer.lotLess') : t('drawer.lotMore', { n: lots.length - LOT_PREVIEW })}
+                  </button>
+                )}
+              </>
+            )}
+          </section>
+
+          <div className="pd-cols">
+            <section className="pd-card">
+              <div className="pd-card-head">
+                <h5>{t('drawer.dates')}</h5>
+              </div>
+              <div className="pd-fields">
+                <Field label={t('col.poDate')} value={formatDate(row.po_date)} />
+                <Field label={t('col.tempRcvDate')} value={formatDateTime(row.temp_rcv_date)} />
+                <Field label={t('col.supplierDate')} value={formatDate(row.su_reply_date)} />
+                <Field label={t('col.pmcDate')} value={formatDate(row.pmc_date)} />
+              </div>
+            </section>
+
+            <section className="pd-card">
+              <div className="pd-card-head">
+                <h5>{t('drawer.gapTitle')}</h5>
+              </div>
+              <div className="pd-gaps">
+                {[
+                  { id: 'su', label: t('col.gap'), value: row.late_date, kind: 'su', received: Boolean(row.temp_rcv_date) },
+                  { id: 'pmc', label: t('col.pmcGap'), value: row.gap_pmc_date, kind: 'pmc', received: true },
+                ].map((gap) => (
+                  <div className="pd-gap" key={gap.id}>
+                    <span className="pd-gap-key">{gap.label}</span>
+                    <span className="pd-gap-pill" data-tone={gapTone(gap.value)}>{gapLabel(gap.value)}</span>
+                    <span className="pd-gap-note">{gapNote(gap.value, { kind: gap.kind, received: gap.received }) || '—'}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+
+          {/* Ô kệ thực tế: một PO có thể nằm nhiều ô, mỗi ô một ngày lên kệ */}
+          <section className="pd-card">
+            <div className="pd-card-head">
+              <h5>{t('wh.slotsTitle')}</h5>
+              {slots && slots.length > 0 && (
+                <span className="pd-count">{slots.length} {t('wh.slotUnit')}</span>
+              )}
+            </div>
+            {slots === null ? (
+              <span className="pd-empty">{t('data.loading')}</span>
+            ) : slots.length === 0 ? (
+              <span className="pd-empty">{t('wh.noSlot')}</span>
+            ) : (
+              <div className="pd-slot-list">
+                {[...slots]
+                  .sort((a, b) => ((a.on || '') <= (b.on || '') ? -1 : 1))
+                  .map((slot) => {
+                    const future = slot.on > new Date().toISOString().slice(0, 10);
+                    return (
+                      <div className="pd-slot" key={slot.loc}>
+                        <span className="pd-slot-loc">{slot.loc}</span>
+                        <CalendarDays size={11} className="pd-slot-icon" />
+                        <span className="pd-slot-text">{t('wh.placedOnAt', { date: formatDate(slot.on) })}</span>
+                        {future && <span className="pd-slot-note">{t('wh.reservedNote')}</span>}
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
+          </section>
+
+          {/* Các chỉ số phụ gom thành một hàng chip cho gọn */}
+          <div className="pd-chips">
+            <span className="pd-chip"><em>{t('col.focQty')}</em>{formatNumber(row.temp_foc_qty)}</span>
+            <span className="pd-chip"><em>{t('col.failFocQty')}</em>{formatNumber(row.fail_foc_qty)}</span>
+            <span className="pd-chip"><em>{t('col.failPctRcv')}</em>{formatPercent(row.r_fail_qty)}</span>
+            <span className="pd-chip"><em>{t('col.failPctFoc')}</em>{formatPercent(row.r_fail_foc_qty)}</span>
+            <span className="pd-chip is-id"><em>{t('drawer.poId')}</em>{row.po_id ?? '—'}</span>
+          </div>
+        </div>
+
+        <footer className="pd-foot">
+          {putawayHint && <span className="pd-foot-hint">{t('putaway.pending')}</span>}
+          <span className="pd-foot-spacer" />
+          <button type="button" className="pd-btn" onClick={onClose}>{t('drawer.close')}</button>
+          <button
+            type="button"
+            className="pd-btn is-primary"
+            onClick={() => {
+              if (onPutaway) {
+                onPutaway(row);
+                return;
+              }
+              setPutawayHint(true);
+              setTimeout(() => setPutawayHint(false), 2600);
+            }}
+          >
+            <Boxes size={14} />
+            {t('putaway.button')}
+          </button>
+        </footer>
+      </div>
+    </div>
+  );
+}
