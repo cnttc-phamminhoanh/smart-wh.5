@@ -37,6 +37,10 @@ app.use((_req, res, next) => {
 
 /** Request đến từ chính máy chủ (workflow deploy, script kiểm tra) hay từ ngoài. */
 const isLocalRequest = (req) => {
+  /* nginx đứng trước API nên mọi request đều "trông như" đến từ 127.0.0.1.
+     Có header do proxy/Cloudflare gắn vào nghĩa là request đi qua internet. */
+  const forwarded = req.headers['cf-connecting-ip'] || req.headers['x-real-ip'] || req.headers['x-forwarded-for'];
+  if (forwarded) return false;
   const ip = String(req.socket?.remoteAddress ?? '');
   return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
 };
