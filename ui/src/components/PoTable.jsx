@@ -1,6 +1,7 @@
 import {
   ArrowDown,
   ArrowUp,
+  Boxes,
   ChevronsUpDown,
   ChevronLeft,
   ChevronRight,
@@ -246,6 +247,8 @@ export default function PoTable({
   onToggleAll,
   onSort,
   onRow,
+  /* Mở trang nổi "Cập nhật tồn kho" (nút nằm cạnh bộ lọc NCC trên thanh tiêu đề). */
+  onOpenStock,
   onPage,
   onPageSize,
   onRetry,
@@ -413,6 +416,18 @@ export default function PoTable({
               khối riêng để khi mở "Tùy chọn" không bị đẩy lộn xộn. */}
           <span className="title-chips">
             <NccFilter value={applied.ncc} onChange={onNcc} />
+          {/* Tồn kho: mở trang nổi ngay trên nền danh sách PO, đóng bằng nút X để quay lại. */}
+          {onOpenStock && (
+            <button
+              type="button"
+              className="stock-open"
+              onClick={onOpenStock}
+              title={t('stock.btnTip')}
+            >
+              <Boxes size={13} />
+              {t('stock.btn')}
+            </button>
+          )}
             {hasFilter && (
               <span className="search-chip" title={t('table.searchChipTip')}>
                 <Search size={12} />

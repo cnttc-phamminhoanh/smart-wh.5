@@ -8,6 +8,7 @@ import { authRouter } from './auth.mjs';
 import { adminRouter } from './admin.mjs';
 import { apiRouter } from './routes.mjs';
 import { warmStock } from './dashboard-stock.mjs';
+import { startStockSync } from './stock-sync.mjs';
 import { demoStore } from './demo-store.mjs';
 
 const app = express();
@@ -122,6 +123,9 @@ const server = app.listen(config.port, config.host, () => {
     } else {
       console.info('[api] chưa khai báo máy chủ tồn kho (BI_DB_SERVER) — khối tồn kho dùng số mẫu');
     }
+
+    /* Giữ số lượng trong bảng vị trí kệ luôn khớp bi_stock (mặc định 10 phút/lần). */
+    startStockSync();
   } else if (demoStore.isReady()) {
     console.info('[api] chế độ DỮ LIỆU DEMO (chưa cấu hình DB_SERVER)');
   } else {

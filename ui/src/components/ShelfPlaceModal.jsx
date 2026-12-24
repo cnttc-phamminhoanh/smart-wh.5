@@ -42,7 +42,9 @@ const evenSplit = (total, count) => {
 };
 
 const shortLoc = (loc) => String(loc ?? '').replace(/^GIF(?:3|10)-/, '');
-const shelfKeyOf = (row) => `${row.po_no}|${row.po_id}|${row.mat_no}`;
+/* Khoá một dòng trên kệ: số PO | ID | mã hàng. Dòng tồn kho theo lô gửi kèm số lô
+   nên cùng một PO + mã hàng ở hai lô / hai kho vẫn là hai khoá khác nhau. */
+const shelfKeyOf = (row) => `${row.po_no}|${row.po_id}|${row.mat_no}${row.mat_lot ? `|${row.mat_lot}` : ''}`;
 /* Chọn đơn vị trước, rồi mới nhập số lượng: cuộn hay thùng. */
 const UNITS = ['roll', 'box'];
 /**
@@ -176,7 +178,7 @@ function SlotSelect({ value, options, onChange, ariaLabel, variant = 'field' }) 
  * Người quản lý tự ước lượng số ô cần dùng, hệ thống gợi ý ô trống đúng khu nguyên liệu;
  * bấm vào ô khác trên sơ đồ để đổi nếu thấy gợi ý chưa hợp.
  */
-export default function ShelfPlaceModal({ items, defaultWh = 'F3', initialLoc = '', initialLocs = [], onClose, onDone, onConfigureRacks }) {
+export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initialLoc = '', initialLocs = [], onClose, onDone, onConfigureRacks, requireRacks = true }) {
   const { t, lang } = useI18n();
   /**
    * Các ô đã quét từ trước khi mở hộp (một hoặc nhiều ô). Hàng nhiều thì chia một PO
@@ -196,6 +198,16 @@ export default function ShelfPlaceModal({ items, defaultWh = 'F3', initialLoc = 
     return fromShelf || defaultWh || 'F3';
   });
   const [data, setData] = useState(null);
+  /* Tab kho: mặc định đủ F3/F7/F10; trang tồn kho truyền `frames` để chỉ mở đúng
+     những kho mà lô đang nằm trong (ví dụ kho 306 → F7 và F10). */
+  const whList = useMemo(
+    () => (frames?.length ? WAREHOUSES.filter((code) => frames.includes(code)) : WAREHOUSES),
+    [frames],
+  );
+  /* Bản mới nhất của danh sách kho, để effect bên dưới đọc mà không phải phụ thuộc
+     vào `whList` (mảng này đổi identity mỗi lần trang cha render → nạp lại vô ích). */
+  const whListRef = useRef(whList);
+  whListRef.current = whList;
   const [need, setNeed] = useState(items.length || 1);
   const [picked, setPicked] = useState([]);
   /** Người dùng đã tự đổi ô chưa (đổi rồi thì bỏ chip "ô hệ thống gợi ý"). */
@@ -316,7 +328,7 @@ export default function ShelfPlaceModal({ items, defaultWh = 'F3', initialLoc = 
         setBoot(true);
         setFresh(true);
         /* Kho còn lại nạp sẵn ngầm để lần chuyển tab sau là tức thì. */
-        const other = WAREHOUSES.find((code) => code !== wh);
+        const other = whListRef.current.find((code) => code !== wh);
         if (other && !WH_CACHE.has(other)) {
           Promise.all([api.warehouse(other), api.myRacks(other).catch(() => ({ racks: [] }))])
             .then(([layout2, mine2]) => {
@@ -364,6 +376,8 @@ export default function ShelfPlaceModal({ items, defaultWh = 'F3', initialLoc = 
    */
   const allowedRacks = useMemo(() => {
     const set = new Set(myRacks);
+    /* Trang tồn kho mở sơ đồ cho mọi dãy: thủ kho chưa khai báo "Dãy kệ" vẫn thấy được ô. */
+    if (!requireRacks) (map?.racks ?? []).forEach((rack) => set.add(rack.code));
     /* Ô vừa quét tem có thể nằm ở dãy người dùng không khai báo (mượn tạm hàng xóm):
        vẫn mở dãy đó ra để chọn được đúng ô vừa quét. */
     const wants = [...seedLocs, ...scanLocs].filter(Boolean).map((loc) => String(loc).toUpperCase());
@@ -373,7 +387,7 @@ export default function ShelfPlaceModal({ items, defaultWh = 'F3', initialLoc = 
       });
     }
     return set;
-  }, [myRacks, seedLocs, scanLocs, map]);
+  }, [myRacks, seedLocs, scanLocs, map, requireRacks]);
   const needConfig = boot && allowedRacks.size === 0;
   const cells = useMemo(
     () => (map?.cells ?? []).filter((cell) => allowedRacks.has(cell.rack)),
@@ -872,12 +886,23 @@ export default function ShelfPlaceModal({ items, defaultWh = 'F3', initialLoc = 
              lượng chia cho ô: ghi giống nhau ở mọi ô để mở ô nào cũng thấy cùng thông tin. */
           const noteQty = String(detail.qty ?? '').trim();
           const unitOfRow = detail.unit ?? defaultUnitFor(row);
+          /* Giá trị tiền ghi theo phần số lượng của ô, không lặp lại toàn bộ PO ở mọi ô. */
+          const unitPri = Number(row.usd_pri) || 0;
+          const amt = unitPri && Number(qty) ? Number((Number(qty) * unitPri).toFixed(2)) : '';
           groups.get(loc).push({
             key: shelfKeyOf(row),
             po_no: row.po_no,
             po_id: row.po_id,
             mat_no: row.mat_no,
             mat_name: row.mat_name,
+            /* Tồn kho theo lô gửi kèm số lô + kho thật để bảng tồn đọc lại được. */
+            lot: row.mat_lot || row.lot || '',
+            st_no: row.st_no || '',
+            /* Chứng từ nhập kho + giá trị tiền: bảng vị trí kệ lưu 4 cột này. */
+            pn_no: row.pn_no || '',
+            pn_id: row.pn_id ?? '',
+            usd_pri: unitPri || '',
+            usd_amt: amt,
             qty,
             unit: row.unit ?? row.po_unit_no ?? '',
             /* Chỉ một trong hai cột được ghi, tuỳ người dùng chọn cuộn hay thùng. */
@@ -903,12 +928,14 @@ export default function ShelfPlaceModal({ items, defaultWh = 'F3', initialLoc = 
         const result = await api.placeOnShelf(wh, loc, groups.get(loc), placedOn);
         added += result?.added ?? groups.get(loc).length;
       }
-      /* Xếp xong thì sang bước đặt mức độ đầy cho từng ô vừa xếp (đặt ngay hoặc để sau). */
+      /* Xếp xong thì sang bước đặt mức độ đầy cho từng ô vừa xếp (đặt ngay hoặc để sau).
+         Ô đã có mức đầy thì lấy lại đúng số cũ; ô mới để 0 để thủ kho tự nhập, KHÔNG
+         mặc định 100% — mặc định 100% là ô bị khoá, lần sau không xếp thêm được. */
       setFillStep({
         locs,
         added,
         poCount: items.length,
-        pct: Object.fromEntries(locs.map((loc) => [loc, 100])),
+        pct: Object.fromEntries(locs.map((loc) => [loc, pctOf(loc)])),
       });
     } catch (err) {
       setError(err.message);
@@ -1131,6 +1158,16 @@ export default function ShelfPlaceModal({ items, defaultWh = 'F3', initialLoc = 
                   onChange={(event) => changeFillPct(loc, event.target.value)}
                 />
                 <b className="pk-fillstep-val">{fillStep.pct[loc] ?? 0}%</b>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="1"
+                  className="pk-fillstep-num"
+                  value={fillStep.pct[loc] ?? 0}
+                  aria-label={`${shortLoc(loc)} · ${t('wh.fillTitle')}`}
+                  onChange={(event) => changeFillPct(loc, event.target.value)}
+                />
                 <span className="pk-fillstep-ticks">
                   {[0, 25, 50, 75, 100].map((pct) => (
                     <button
@@ -1172,7 +1209,7 @@ export default function ShelfPlaceModal({ items, defaultWh = 'F3', initialLoc = 
             <em className="pk-step-sub">{t('wh.step1Sub')}</em>
           </div>
           <div className="pk-whs" role="group" aria-label={t('wh.whPick')} title={t('wh.whPick')}>
-            {WAREHOUSES.map((code) => (
+            {whList.map((code) => (
               <button
                 key={code}
                 type="button"
@@ -1286,7 +1323,7 @@ export default function ShelfPlaceModal({ items, defaultWh = 'F3', initialLoc = 
                 return (
                   <div
                     className="pk-po"
-                    key={`${row.po_no}-${row.po_id}-${row.mat_no}`}
+                    key={`${row.po_no}-${row.po_id}-${row.mat_no}-${row.mat_lot ?? ''}-${row.st_no ?? ''}-${index}`}
                     data-no={index + 1}
                     data-move={Boolean(moved)}
                   >
@@ -1302,6 +1339,12 @@ export default function ShelfPlaceModal({ items, defaultWh = 'F3', initialLoc = 
                     </div>
                     <div className="pk-po-sub">
                       <span className="pk-po-mat">{row.mat_no}</span>
+                      {row.mat_lot ? (
+                        <span className="pk-po-lot">
+                          {t('stock.col.lot')} {row.mat_lot}
+                          {row.st_no ? ` · ${t('stock.whWord')} ${row.st_no}` : ''}
+                        </span>
+                      ) : null}
                     </div>
                     <span className="pk-po-name">{row.mat_name}</span>
                     <span className="pk-po-qty">
