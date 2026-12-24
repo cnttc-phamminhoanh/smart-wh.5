@@ -27,6 +27,8 @@ export default [
     rules: {
       // ESLint gốc không hiểu JSX, phải bật rule này kẻo báo sai "biến không dùng".
       'react/jsx-uses-vars': 'error',
+      // Thành phần dùng trong JSX mà quên import (no-undef của ESLint không bắt được JSX).
+      'react/jsx-no-undef': 'error',
       // Chỉ dùng 2 rule ổn định của react-hooks; bộ rule mới của plugin v6 còn nhiều
       // cảnh báo thử nghiệm, không phù hợp để chặn deploy.
       'react-hooks/rules-of-hooks': 'error',

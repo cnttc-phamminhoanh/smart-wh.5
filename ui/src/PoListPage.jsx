@@ -19,6 +19,7 @@ import DashboardPage from './components/DashboardPage.jsx';
 import UsersPage from './components/UsersPage.jsx';
 import QrCodePage from './components/QrCodePage.jsx';
 import ScanQrModal from './components/ScanQrModal.jsx';
+import StockUpdateModal from './components/StockUpdateModal.jsx';
 import IssuePage from './components/IssuePage.jsx';
 
 export default function PoListPage({ user, mode, onModeChange, onLogout }) {
@@ -70,6 +71,8 @@ export default function PoListPage({ user, mode, onModeChange, onLogout }) {
      một lần: hàng nhiều thì chia một PO ra 2–3 ô. */
   const [scanOpen, setScanOpen] = useState(false);
   const [targetLocs, setTargetLocs] = useState([]);
+  /* Trang nổi "Cập nhật tồn kho": mở từ nút cạnh tiêu đề danh sách PO. */
+  const [stockOpen, setStockOpen] = useState(false);
   /* Sau khi xếp hàng xong: chuyển sang sơ đồ kho và mở đúng ô vừa xếp để đặt mức đầy. */
   const [focus, setFocus] = useState(null);
   const [view, setView] = useState('db');
@@ -483,6 +486,7 @@ export default function PoListPage({ user, mode, onModeChange, onLogout }) {
             onSearchKeyword={searchKeyword}
             onClearKeyword={clearKeyword}
             onNcc={changeNcc}
+            onOpenStock={() => setStockOpen(true)}
             onToggleAll={() => setForceAll((value) => !value)}
             onSort={sort}
             onRow={setDetail}
@@ -564,6 +568,17 @@ export default function PoListPage({ user, mode, onModeChange, onLogout }) {
       )}
 
       {scanOpen && <ScanQrModal onClose={() => setScanOpen(false)} onPick={pickedLoc} />}
+
+      {/* Tồn kho: trang nổi trên nền danh sách PO, đóng bằng X / Esc là quay lại danh sách. */}
+      {stockOpen && (
+        <StockUpdateModal
+          onClose={() => setStockOpen(false)}
+          onConfigureRacks={() => {
+            setStockOpen(false);
+            setSettings('racks');
+          }}
+        />
+      )}
 
       {detail && (
         <PoDetailDrawer
