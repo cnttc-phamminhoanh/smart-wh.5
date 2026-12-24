@@ -5,6 +5,25 @@ import ChangePasswordModal from './components/ChangePasswordModal.jsx';
 import LoginPage from './components/LoginPage.jsx';
 import PoListPage from './PoListPage.jsx';
 import { useI18n } from './lib/i18n.jsx';
+import { parseLoc } from './lib/qr.js';
+
+/**
+ * Ô kệ nhận từ camera điện thoại (tem in ra là đường dẫn `…/?o=GIF3-A1-1-1`).
+ * Đọc một lần lúc mở app, rồi bỏ tham số khỏi địa chỉ để tải lại trang không lặp lại.
+ */
+const readScannedLoc = () => {
+  try {
+    const url = new URL(window.location.href);
+    const loc = parseLoc(url.searchParams.get('o') ?? '');
+    if (loc) {
+      url.searchParams.delete('o');
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+    return loc;
+  } catch {
+    return '';
+  }
+};
 
 function BootScreen() {
   const { t } = useI18n();
@@ -30,6 +49,8 @@ export default function App() {
   }, [setPrimaryLang, clearPrimaryLang]);
   const [status, setStatus] = useState('loading');
   const [session, setSession] = useState(null);
+  /* Ô kệ quét được bằng camera điện thoại trước khi đăng nhập: giữ lại để dùng ngay sau khi vào app. */
+  const [scanLoc] = useState(readScannedLoc);
 
   useEffect(() => {
     let active = true;
@@ -99,6 +120,7 @@ export default function App() {
       mode={session.mode ?? 'demo'}
       onModeChange={(mode) => setSession((current) => (current ? { ...current, mode } : current))}
       onLogout={logout}
+      initialScanLoc={scanLoc}
     />
   );
 }

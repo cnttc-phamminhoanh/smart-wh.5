@@ -31,6 +31,8 @@ export default function ScanQrModal({ onClose, onPick }) {
   const stopRef = useRef(false);
   /** Đang bận kiểm tra / đã ra kết quả thì thôi không giải mã nữa. */
   const busyRef = useRef(false);
+  /** Giữ vòng quét để gọi lại từ chỗ khác (mã lạ thì phải bật máy ảnh chạy tiếp). */
+  const tickRef = useRef(null);
 
   const [phase, setPhase] = useState('starting'); // starting | live | blocked | found
   const [hint, setHint] = useState('');
@@ -62,6 +64,12 @@ export default function ScanQrModal({ onClose, onPick }) {
       setPhase(insecure ? 'blocked' : 'live');
       setHint(err?.status === 400 ? t('scan.unknown') : (err?.message || t('scan.unknown')));
       busyRef.current = false;
+      /* Quét trúng mã không phải ô kệ (mã thùng hàng, mã lô…): phải bật máy ảnh chạy tiếp,
+         không thì khung hình đứng im và người dùng tưởng app treo. */
+      if (!insecure && streamRef.current) {
+        videoRef.current?.play?.().catch(() => {});
+        rafRef.current = window.setTimeout(() => tickRef.current?.(), 500);
+      }
       window.setTimeout(() => { setHint(''); }, 2600);
     } finally {
       setChecking(false);
@@ -135,6 +143,10 @@ export default function ScanQrModal({ onClose, onPick }) {
       video.play().catch(() => {});
     }
   }, [phase]);
+
+  useEffect(() => {
+    tickRef.current = tick;
+  }, [tick]);
 
   useEffect(() => {
     startCamera();

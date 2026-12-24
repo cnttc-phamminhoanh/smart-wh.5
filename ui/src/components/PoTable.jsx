@@ -276,6 +276,8 @@ export default function PoTable({
   targetLocs = [],
   onRemoveTarget,
   onClearTarget,
+  /* Mở hộp quét mã ngay trong app. Điện thoại dùng nút này vì nút trên header bị ẩn. */
+  onScan,
 }) {
   const { t, lang } = useI18n();
   const openTimer = useRef(null);
@@ -451,7 +453,6 @@ export default function PoTable({
               <Columns3 size={12} />
               {groupLabel}
             </span>
-            {notice && <span className="shelf-notice">{notice}</span>}
           </span>
           {/* Ô đích để ngoài khối chip: trên điện thoại khối chip bị ẩn cho gọn, còn ô đích
               thì luôn phải thấy để biết hàng sẽ xếp vào đâu. Quét được nhiều ô thì hiện
@@ -486,6 +487,21 @@ export default function PoTable({
               {/* Điện thoại: lời nhắc hiện ngay dưới chip (khối chip bên trái bị ẩn nên nhắc ở đây). */}
               <span className="scan-chips-tip">{t('scan.tickHint')}</span>
             </span>
+          )}
+          {/* Thông báo lên kệ / nhận ô vừa quét: để ngoài khối chip bị ẩn trên điện thoại,
+              nếu không thì quét tem xong trên điện thoại sẽ không thấy báo gì. */}
+          {notice && <span className="shelf-notice">{notice}</span>}
+          {/* Điện thoại: nút quét mã đặt ngay trong bảng, vì nút trên header bị ẩn cho gọn. */}
+          {onScan && !readOnly && (
+            <button
+              type="button"
+              className="qscan-inline"
+              onClick={onScan}
+              title={t('scan.buttonTip')}
+            >
+              <ScanLine size={13} />
+              {t('scan.button')}
+            </button>
           )}
           {/* Điện thoại: chỉ hiện một nút này, bấm mới mở các ô lọc / nút bên dưới. */}
           <button

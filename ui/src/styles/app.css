@@ -13690,6 +13690,8 @@ button.pk-date:hover {
     color:var(--muted);
     line-height:1.3;
   }
+  /* Thông báo (đã nhận ô / đã lên kệ) xuống hàng riêng cho khỏi chen với chip. */
+  .table-title > .shelf-notice { flex:1 1 100%; justify-self:start; }
 }
 
 
@@ -15103,14 +15105,27 @@ button.pk-date:hover {
 .qscan-inline { display:none; }
 @media (max-width: 560px) {
   .header-slot .qscan-open { display:none; }
-  .table-head .qscan-inline { display:inline-flex; }
+  .table-head .qscan-inline {
+    display:inline-flex;
+    align-items:center;
+    gap:5px;
+    margin-left:auto;
+    height:30px;
+    padding:0 11px;
+    border-radius:10px;
+    border:1px solid #bfe6d6;
+    background:#f2fbf7;
+    color:#0b6d58;
+    font-size:12px;
+    font-weight:800;
+    white-space:nowrap;
+  }
+  /* Nút "Tùy chọn" nhường chỗ đẩy sang phải cho nút quét. */
+  .table-head .th-opts { margin-left:6px; }
 }
-/* Chip ô đích bản dành cho điện thoại: chỉ hiện khi thanh lọc đã xuống dòng. */
-.scan-chip-m { display:none; }
-@media (max-width: 560px) {
-  .table-head h3 .scan-chip { display:none; }
-  .scan-chip-m { display:inline-flex; }
-}
+/* Ô đích phải nhìn thấy trên mọi cỡ màn hình: người quét tem bằng điện thoại cần biết
+   mình vừa nhận đúng ô nào trước khi tick PO. (Trước đây chip bị ẩn ở màn nhỏ nên quét
+   xong không thấy gì.) */
 
 /* ============================================================
    Nút "Cập nhật tồn kho" + trang nổi danh sách tồn kho
