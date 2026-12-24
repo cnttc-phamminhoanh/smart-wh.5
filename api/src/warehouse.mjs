@@ -982,7 +982,7 @@ export const syncPlacements = async (rows = []) => {
       const qty = Number(row?.qty) || 0;
       if (qty <= 0) return null;
       const usd = Number(row?.usd) || 0;
-      const [docNo, docId] = String(row?.doc || '').split('/');
+      const [docNo] = String(row?.doc || '').split('/');
       const kind = String(row?.docKind || '');
       return {
         mat_no: matNo,
