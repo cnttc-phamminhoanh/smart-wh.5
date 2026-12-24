@@ -63,6 +63,14 @@ export const config = {
       ...(env.BI_DB_INSTANCE ? { instanceName: env.BI_DB_INSTANCE } : {}),
     },
   },
+  /* Đồng bộ số lượng tồn kho (bi_stock) vào bảng vị trí kệ mỗi N phút.
+     STOCK_SYNC_MINUTES=0 để tắt (khi đó chỉ đồng bộ lúc bấm tay trên giao diện). */
+  stockSync: {
+    minutes: asNumber(env.STOCK_SYNC_MINUTES ?? env.STOCK_SYNC_MIN, 10),
+    enabled: env.STOCK_SYNC_MINUTES === undefined && env.STOCK_SYNC_MIN === undefined
+      ? true
+      : asNumber(env.STOCK_SYNC_MINUTES ?? env.STOCK_SYNC_MIN, 10) > 0,
+  },
 };
 
 

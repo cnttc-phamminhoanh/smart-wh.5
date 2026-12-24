@@ -27,10 +27,13 @@ import {
 import * as accounts from './users.mjs';
 import { config, useBiDatabase, useDatabase } from './config.mjs';
 import { sqlData } from './data-mode.mjs';
-import { getLocInfo, getQrSheet, getWarehouse, moveEntry, normalizeWarehouse, placeEntries, placementsByKey, placementsOfUser, removeEntries, removeOwnPlacements, setSlotFill, WAREHOUSES } from './warehouse.mjs';
+import { getLocInfo, getQrSheet, getWarehouse, moveEntry, normalizeWarehouse, placeEntries, placementsByKey, placementsOfUser, removeEntries, removeLotFromSlots, removeOwnPlacements, setSlotFill, WAREHOUSES } from './warehouse.mjs';
+import { mosOf, tempReceiptsOf } from './lot-extra.mjs';
 import { getDashboard, getDemoKpi, getDetail } from './dashboard.mjs';
 import { warmReceipts, refreshReceipts } from './dashboard-receipts.mjs';
 import { warmStock, refreshStock } from './dashboard-stock.mjs';
+import { getStockPositions, warmPositions } from './stock-pos.mjs';
+import { runStockSync, stockSyncStatus } from './stock-sync.mjs';
 import { getFailPanel, getKpiDetail, getKpiSummary } from './kpi.mjs';
 import { loadInboundBoard } from './scm-notice.mjs';
 import { lotsOfPo } from './po-lots.mjs';
@@ -720,6 +723,10 @@ setTimeout(() => { if (sqlData()) warmReceipts(); }, 6000);
    cùng cho khỏi tranh đường truy vấn nặng của hai việc trên lúc máy chủ vừa bật. */
 setTimeout(() => { if (useBiDatabase) warmStock(); }, 8000);
 
+/* Nạp trước bảng "Cập nhật vị trí tồn kho" (5 kho như SP prod_update_stock_wh_app + số phiếu
+   PO/phiếu nhập, ~6,5 nghìn lô, cần ~15 giây vì phải hỏi ERP chứng từ của từng mã hàng). */
+setTimeout(() => { if (useBiDatabase) warmPositions(); }, 9000);
+
 /**
  * "Luồng nhập kho" — phiếu đang chờ kiểm (IQC) và đã kiểm chờ nhập (Kho) ở kho 102.
  * Không nhớ đệm lâu: nhìn là thấy tình hình hiện tại, mỗi lần mở hộp gọi lại ERP
@@ -728,6 +735,94 @@ setTimeout(() => { if (useBiDatabase) warmStock(); }, 8000);
 apiRouter.get('/inbound-board', async (req, res, next) => {
   try {
     res.json(await loadInboundBoard());
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Số đơn tạm nhập T8 của một lô NPL — dùng cho hộp chi tiết lô hàng.
+ * `GET /api/stock/temp-receipt?mat=…&lot=…`
+ */
+apiRouter.get('/stock/temp-receipt', requireAuth, async (req, res, next) => {
+  try {
+    if (!useDatabase || !sqlData()) {
+      res.json({ nos: [] });
+      return;
+    }
+    res.json({ nos: await tempReceiptsOf(req.query.mat, req.query.lot) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Lệnh sản xuất (MO) của một lô TP/BTP — số lệnh + id, đọc từ phiếu nhập kho thành phẩm.
+ * `GET /api/stock/mo?mat=…&lot=…`
+ */
+apiRouter.get('/stock/mo', requireAuth, async (req, res, next) => {
+  try {
+    if (!useDatabase || !sqlData()) {
+      res.json({ mos: [] });
+      return;
+    }
+    res.json({ mos: await mosOf(req.query.mat, req.query.lot) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+apiRouter.get('/stock/placements', async (req, res, next) => {
+  try {
+    const out = {};
+    for (const code of WAREHOUSES) {
+      const map = await placementsByKey(code);
+      map.forEach((list, key) => {
+        const cells = list
+          .filter((item) => item.loc)
+          .map((item) => ({ loc: item.loc, qty: Number(item.qty) || 0 }));
+        if (!cells.length) return;
+        out[key] = (out[key] ?? []).concat(cells);
+      });
+    }
+    res.json({ placements: out });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Đồng bộ vị trí kệ theo tồn kho — chạy đúng logic SP prod_update_stock_wh_app
+ * cho 5 kho 101/102/122/154/306: lô mới thì ghi vào, lô đã có thì cập nhật
+ * số lượng + tiền (chia lại theo tỷ lệ các ô), lô hết tồn thì xoá.
+ * Máy chủ cũng tự chạy vòng này mỗi STOCK_SYNC_MINUTES phút; đây là chỗ bấm tay.
+ */
+apiRouter.get('/stock/sync', requireAuth, (_req, res) => {
+  res.json(stockSyncStatus());
+});
+
+apiRouter.post('/stock/sync', requireWrite, async (req, res, next) => {
+  try {
+    res.json(await runStockSync('bấm tay', { force: true }));
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** Bảng "Cập nhật vị trí tồn kho": tồn theo lô + số phiếu (PO ưu tiên) + lý do nhập + ngày nhập kho. */
+apiRouter.get('/stock/positions', async (req, res, next) => {
+  if (!useBiDatabase) {
+    res.json({ source: 'demo', total: 0, page: 1, pages: 1, pageSize: 50, totals: { lots: 0, qty: 0, usd: 0 }, rows: [] });
+    return;
+  }
+  try {
+    res.json(await getStockPositions({
+      q: req.query.q ?? '',
+      page: req.query.page,
+      pageSize: req.query.pageSize,
+      tab: req.query.tab ?? '',
+      frames: req.query.frames ?? '',
+    }));
   } catch (err) {
     next(err);
   }
@@ -857,6 +952,21 @@ apiRouter.put('/warehouse/:wh/remove', requireWrite, async (req, res, next) => {
   } catch (err) {
     next(err);
   }
+});
+
+/**
+ * Bỏ MỘT lô khỏi ô kệ theo khoá thật (mã hàng + số lô + kho thực + ô kệ).
+ * Upload file và hoàn tác dùng đường này: `removeEntries` xoá theo entry_key
+ * (không có số lô) nên một phiếu 2 lô là xoá oan lô còn lại.
+ */
+apiRouter.post('/stock/unplace', requireWrite, async (req, res) => {
+  const removed = await removeLotFromSlots({
+    matNo: req.body?.mat,
+    lot: req.body?.lot,
+    stNo: req.body?.st,
+    loc: req.body?.loc,
+  });
+  res.json({ removed });
 });
 
 /** Dời một PO sang ô kệ khác (chỉ đổi ô, giữ nguyên số lượng / lô / ghi chú). */

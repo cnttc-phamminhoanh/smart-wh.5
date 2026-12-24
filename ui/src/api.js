@@ -204,6 +204,41 @@ export const api = {
     return request(`/api/dashboard/detail?${params.toString()}`, { signal });
   },
 
+  /**
+   * Bảng "Cập nhật vị trí tồn kho": tồn theo lô của 13 kho, kèm số phiếu (PO ưu tiên),
+   * lý do nhập và ngày nhập kho. Máy chủ giữ kết quả 10 phút nên gọi lại rất nhanh.
+   */
+  stockPositions: ({ q = '', page = 1, pageSize = 50, tab = '', frames = '' } = {}, signal) => {
+    const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    if (q) params.set('q', q);
+    /* Máy chủ lọc theo tab (đã/chưa gán kệ) và khu kệ (F3/F10/F7) trước khi cắt trang. */
+    if (tab) params.set('tab', tab);
+    if (frames) params.set('frames', frames);
+    return request(`/api/stock/positions?${params.toString()}`, { signal });
+  },
+
+  /** Vị trí kệ thật: `entry_key → [mã ô…]` của cả F3/F7/F10 (để biết lô nào đã lên kệ). */
+  stockPlacements: (signal) => request('/api/stock/placements', { signal }),
+
+  /** Số đơn tạm nhập T8 của một lô (chỉ NPL mới có) — dùng cho hộp chi tiết. */
+  stockTempReceipt: ({ mat = '', lot = '' } = {}, signal) => {
+    const params = new URLSearchParams();
+    if (mat) params.set('mat', mat);
+    if (lot) params.set('lot', lot);
+    return request(`/api/stock/temp-receipt?${params.toString()}`, { signal });
+  },
+
+  /** Lệnh sản xuất (MO) của một lô TP/BTP — dùng cho hộp chi tiết. */
+  stockMo: ({ mat = '', lot = '' } = {}, signal) => {
+    const params = new URLSearchParams();
+    if (mat) params.set('mat', mat);
+    if (lot) params.set('lot', lot);
+    return request(`/api/stock/mo?${params.toString()}`, { signal });
+  },
+
+  /** Đồng bộ tồn kho vào bảng vị trí kệ: có rồi thì cập nhật, chưa có thì thêm, hết tồn thì xoá. */
+  stockSync: () => request('/api/stock/sync', { method: 'POST', body: '{}' }),
+
   /** Xếp PO lên ô kệ. `on` = ngày lên kệ thực tế (yyyy-mm-dd), bỏ trống thì máy chủ lấy hôm nay. */
   placeOnShelf: (wh, loc, entries, on) =>
     request(`/api/warehouse/${encodeURIComponent(wh || 'F3')}/place`, {
@@ -215,6 +250,13 @@ export const api = {
     request(`/api/warehouse/${encodeURIComponent(wh || 'F3')}/remove`, {
       method: 'PUT',
       body: JSON.stringify({ loc, keys, wh }),
+    }),
+
+  /** Bỏ ĐÚNG một lô khỏi ô kệ (khoá thật: mã + lô + kho thực, không dùng entry_key). */
+  stockUnplace: ({ mat = '', lot = '', st = '', loc = '' } = {}) =>
+    request('/api/stock/unplace', {
+      method: 'POST',
+      body: JSON.stringify({ mat, lot, st, loc }),
     }),
 
   /** Dời một PO sang ô kệ khác trong cùng kho (giữ nguyên số lượng / lô / ghi chú). */
