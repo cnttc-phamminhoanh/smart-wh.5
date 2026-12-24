@@ -1,6 +1,6 @@
 import { Router } from 'express';
 
-import { requireAdmin, requireAuth, requirePasswordChanged, requireWrite } from './auth.mjs';
+import { clearSessionCache, requireAdmin, requireAuth, requirePasswordChanged, requireWrite } from './auth.mjs';
 import { inspectOf, inspectStates } from './inspection.mjs';
 import {
   approveIssue, issueDetail, issueSummary, listIssues, markIssueSeen, syncIssueNotices,
@@ -158,6 +158,9 @@ apiRouter.post('/me/password', requireWrite, async (req, res, next) => {
   try {
     if (await sqlAccounts()) {
       await accounts.changePassword(req.user.id, current, password);
+      /* Xoá bộ nhớ đệm phiên: nếu không, /me còn trả mustChange = true trong 15 giây
+         nữa, giao diện tưởng chưa đổi được và mở lại hộp thoại đặt mật khẩu. */
+      clearSessionCache();
       res.json({ ok: true, custom: true });
       return;
     }
