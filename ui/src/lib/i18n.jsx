@@ -63,6 +63,8 @@ const DICT = {
 
     'password.title': 'Đổi mật khẩu',
     'password.sub': 'Mật khẩu mới có hiệu lực từ lần đăng nhập sau.',
+    'password.forcedTitle': 'Đặt mật khẩu riêng',
+    'password.forcedSub': 'Tài khoản này đang dùng mật khẩu tạm do quản trị cấp. Hãy đặt mật khẩu riêng trước khi tiếp tục.',
     'password.current': 'Mật khẩu hiện tại',
     'password.new': 'Mật khẩu mới',
     'password.confirm': 'Nhập lại mật khẩu mới',
@@ -1058,6 +1060,8 @@ const DICT = {
 
     'password.title': 'Change password',
     'password.sub': 'The new password applies from the next sign-in.',
+    'password.forcedTitle': 'Set your own password',
+    'password.forcedSub': 'This account still uses a temporary password issued by an administrator. Set your own password to continue.',
     'password.current': 'Current password',
     'password.new': 'New password',
     'password.confirm': 'Repeat new password',
@@ -2046,6 +2050,8 @@ const DICT = {
 
     'password.title': '修改密码',
     'password.sub': '新密码从下次登录开始生效。',
+    'password.forcedTitle': '设置自己的密码',
+    'password.forcedSub': '该账号仍在使用管理员设置的临时密码，请先设置自己的密码再继续。',
     'password.current': '当前密码',
     'password.new': '新密码',
     'password.confirm': '再次输入新密码',

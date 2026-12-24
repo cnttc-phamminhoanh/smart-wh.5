@@ -1,6 +1,6 @@
 import { Router } from 'express';
 
-import { requireAdmin, requireAuth, requireWrite } from './auth.mjs';
+import { requireAdmin, requireAuth, requirePasswordChanged, requireWrite } from './auth.mjs';
 import { inspectOf, inspectStates } from './inspection.mjs';
 import {
   approveIssue, issueDetail, issueSummary, listIssues, markIssueSeen, syncIssueNotices,
@@ -102,6 +102,15 @@ const racksTakenByOthers = async (user, rawWh = DEFAULT_WH) => {
 export const apiRouter = Router();
 
 apiRouter.use(requireAuth);
+/* Tài khoản còn mật khẩu tạm thì chỉ được đổi mật khẩu (đúng một đường dẫn này),
+   mọi đường khác trả 428 để giao diện bật hộp thoại đổi mật khẩu. */
+apiRouter.use((req, res, next) => {
+  if (req.path === '/me/password') {
+    next();
+    return;
+  }
+  requirePasswordChanged(req, res, next);
+});
 
 apiRouter.get('/goods-types', async (req, res) => {
   const items = await searchGoodsTypes({
@@ -597,8 +606,24 @@ apiRouter.get('/shelf/loc', async (req, res, next) => {
 
 /* Nút "Tải lại" trên dashboard: xoá số đã nhớ rồi nạp lại từ ERP/BI ngay, thay vì đợi
    hết hạn 10 phút. Không có bước này thì sau khi sửa SQL, người dùng bấm Tải lại vẫn thấy
-   số cũ và tưởng là chưa ăn. */
-apiRouter.get('/dashboard/refresh', async (req, res, next) => {
+   số cũ và tưởng là chưa ăn.
+
+   Đây là việc nặng (quét lại ERP + BI, khoảng 10 giây) nên phải:
+   - dùng POST chứ không phải GET (GET bị trình duyệt / site lạ kích hoạt, bị crawl);
+   - chặn tài khoản khách (requireWrite);
+   - mỗi lần cách nhau ít nhất 1 phút, tránh bấm liên tục làm nghẽn máy chủ SQL. */
+const REFRESH_MIN_GAP_MS = 60 * 1000;
+let lastRefreshAt = 0;
+
+apiRouter.post('/dashboard/refresh', requireWrite, async (req, res, next) => {
+  const now = Date.now();
+  if (now - lastRefreshAt < REFRESH_MIN_GAP_MS) {
+    res.status(429).json({
+      error: { code: 'REFRESH_TOO_SOON', message: 'Vừa tải lại xong, vui lòng đợi 1 phút' },
+    });
+    return;
+  }
+  lastRefreshAt = now;
   try {
     if (!sqlData()) {
       res.json({ ok: true, demo: true });
@@ -732,7 +757,9 @@ apiRouter.get('/dashboard/kpi/detail', async (req, res, next) => {
  * Xuất Excel bảng chi tiết "tổng giá trị tồn kho" / "giá trị lô hàng giao sớm"
  * đúng bộ lọc đang xem (mã M, mức, năm, ô tìm kiếm).
  */
-apiRouter.get('/dashboard/kpi/export', async (req, res, next) => {
+/* Xuất Excel là tải cả bảng dữ liệu ra ngoài nên chặn tài khoản khách (requireWrite):
+   khách chỉ được xem trên màn hình, không được kéo file về máy. */
+apiRouter.get('/dashboard/kpi/export', requireWrite, async (req, res, next) => {
   if (!sqlData()) {
     res.status(503).json({ error: { code: 'DB_OFF', message: 'Chưa cấu hình dữ liệu ERP.' } });
     return;
@@ -773,7 +800,7 @@ apiRouter.get('/dashboard/kpi/fail', async (req, res, next) => {
  * Xuất Excel bảng chi tiết lô lỗi đúng bộ lọc đang xem (nhóm giải pháp / nhóm tuổi / từ khoá).
  * Bộ lọc do giao diện gửi lên nên file tải về khớp đúng những dòng đang thấy.
  */
-apiRouter.get('/dashboard/kpi/fail/export', async (req, res, next) => {
+apiRouter.get('/dashboard/kpi/fail/export', requireWrite, async (req, res, next) => {
   if (!sqlData()) {
     res.status(503).json({ error: { code: 'DB_OFF', message: 'Chưa cấu hình dữ liệu ERP.' } });
     return;
@@ -894,8 +921,9 @@ apiRouter.get('/po-list', async (req, res, next) => {
   }
 });
 
-/* Xuất Excel đúng bộ lọc đang xem (q / type / nhóm mã của tài khoản / kệ PO). */
-apiRouter.get('/po-export', async (req, res, next) => {
+/* Xuất Excel đúng bộ lọc đang xem (q / type / nhóm mã của tài khoản / kệ PO).
+   Tài khoản khách không được tải file (requireWrite). */
+apiRouter.get('/po-export', requireWrite, async (req, res, next) => {
   const onShelf = req.query.shelf === '1';
   try {
     const { buffer, fileName } = await buildPoWorkbook({

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { api } from './api.js';
+import ChangePasswordModal from './components/ChangePasswordModal.jsx';
 import LoginPage from './components/LoginPage.jsx';
 import PoListPage from './PoListPage.jsx';
 import { useI18n } from './lib/i18n.jsx';
@@ -54,6 +55,17 @@ export default function App() {
     }
   };
 
+  /* Sau khi đổi mật khẩu: đọc lại phiên để cờ mustChange tắt, rồi mới vào ứng dụng. */
+  const reloadSession = useCallback(() => {
+    api.me()
+      .then((result) => {
+        setSession(result);
+        applyUserLang(result?.lang ?? result?.user?.lang);
+        setStatus('ready');
+      })
+      .catch(() => setStatus('guest'));
+  }, [applyUserLang]);
+
   if (status === 'loading') return <BootScreen />;
 
   if (!session?.user) {
@@ -64,6 +76,19 @@ export default function App() {
           applyUserLang(result?.lang ?? result?.user?.lang);
           setStatus('ready');
         }}
+      />
+    );
+  }
+
+  /* Tài khoản còn mật khẩu tạm (quản trị vừa tạo / vừa đặt lại) thì bắt buộc đổi
+     trước khi dùng; máy chủ cũng chặn bằng 428 nên không thể lách qua giao diện. */
+  if (session.user.mustChange) {
+    return (
+      <ChangePasswordModal
+        forced
+        onClose={() => {}}
+        onDone={reloadSession}
+        onLogout={logout}
       />
     );
   }

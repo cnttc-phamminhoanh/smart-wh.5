@@ -151,8 +151,9 @@ export const api = {
   /* Dashboard quản lý kho: 6 thẻ số liệu + 3 biểu đồ. */
   dashboard: (signal) => request('/api/dashboard', { signal }),
 
-  /* Xoá số đã nhớ trên máy chủ và nạp lại từ ERP/BI ngay (nút "Tải lại"). */
-  dashboardRefresh: () => request('/api/dashboard/refresh'),
+  /* Xoá số đã nhớ trên máy chủ và nạp lại từ ERP/BI ngay (nút "Tải lại").
+     Dùng POST: đây là việc nặng, không được để GET kích hoạt từ nơi khác. */
+  dashboardRefresh: () => request('/api/dashboard/refresh', { method: 'POST' }),
 
   /* 4 con số KPI + bảng chi tiết khi bấm vào thẻ (dữ liệu mua hàng thật trong ERP). */
   kpiSummary: (signal) => request('/api/dashboard/kpi', { signal }),

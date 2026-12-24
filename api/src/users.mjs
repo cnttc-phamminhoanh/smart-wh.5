@@ -14,6 +14,11 @@ const KEY_LEN = 32;
 const USERNAME_PATTERN = /^[A-Za-z0-9._-]{3,32}$/;
 const ROLES = new Set(['admin', 'user']);
 const STATUSES = new Set(['active', 'blocked']);
+/* Muối giả dùng khi không tìm thấy tài khoản: vẫn chạy scrypt để thời gian phản hồi
+   giống hệt trường hợp có thật, tránh dò ra tên đăng nhập nào tồn tại. */
+const DUMMY_SALT = 'f0e1d2c3b4a5968778695a4b3c2d1e0f';
+/* Sai liên tiếp chừng này lần thì tự chặn tài khoản (trước đây chỉ đếm, không chặn). */
+const MAX_FAILED_BEFORE_BLOCK = 10;
 
 export const httpError = (status, code, message) => {
   const error = new Error(message);
@@ -92,16 +97,35 @@ export const countActiveAdmins = async () => {
 /** Kiểm tra đăng nhập. Trả về { ok, user } hoặc { ok:false, reason }. */
 export const authenticate = async (username, password) => {
   const rows = await query(`
-    SELECT id, username, display_name, role, status, must_change, token_version,
+    SELECT id, username, display_name, role, status, must_change, token_version, failed_count,
            password_salt, password_hash
     FROM swh.users WHERE username = @u`, { u: username });
 
-  if (!rows.length) return { ok: false, reason: 'INVALID' };
+  if (!rows.length) {
+    /* Không có tài khoản: vẫn băm mật khẩu bằng scrypt (khoảng 100ms) cho giống hệt
+       trường hợp có thật; nếu bỏ qua bước này thì kẻ dò biết ngay tên nào tồn tại. */
+    derive(password, DUMMY_SALT);
+    return { ok: false, reason: 'INVALID' };
+  }
   const row = rows[0];
 
   const hash = row.password_salt ? derive(password, row.password_salt) : '';
   if (!row.password_hash || !sameHash(hash, row.password_hash)) {
-    await query('UPDATE swh.users SET failed_count = failed_count + 1 WHERE id = @id', { id: row.id });
+    /* Sai mật khẩu: đếm lại; chạm ngưỡng thì tự chặn và huỷ mọi phiên đang mở. */
+    await query(`
+      UPDATE swh.users
+      SET failed_count = failed_count + 1,
+          status = CASE WHEN failed_count + 1 >= @max THEN 'blocked' ELSE status END,
+          token_version = CASE WHEN failed_count + 1 >= @max AND status = 'active'
+                               THEN token_version + 1 ELSE token_version END
+      WHERE id = @id`, { id: row.id, max: MAX_FAILED_BEFORE_BLOCK });
+
+    if (Number(row.failed_count ?? 0) + 1 >= MAX_FAILED_BEFORE_BLOCK && row.status === 'active') {
+      await logEvent({
+        userId: row.id, username: row.username, actor: 'system', action: 'auto-block',
+        detail: `sai mật khẩu ${MAX_FAILED_BEFORE_BLOCK} lần`,
+      });
+    }
     return { ok: false, reason: 'INVALID' };
   }
 

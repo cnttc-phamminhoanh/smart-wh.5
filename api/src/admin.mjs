@@ -1,6 +1,6 @@
 import { Router } from 'express';
 
-import { clearSessionCache, requireAdmin, requireAuth } from './auth.mjs';
+import { clearSessionCache, requireAdmin, requireAuth, requirePasswordChanged } from './auth.mjs';
 import { useDatabase } from './config.mjs';
 import { currentDataMode, dbConfigured, setDataMode } from './data-mode.mjs';
 import { isPermissionError, searchEmployees } from './employees.mjs';
@@ -12,6 +12,8 @@ export const adminRouter = Router();
 
 adminRouter.use(requireAuth);
 adminRouter.use(requireAdmin);
+/* Quản trị còn dùng mật khẩu tạm thì chưa được vào khu quản trị. */
+adminRouter.use(requirePasswordChanged);
 
 /** Nguồn dữ liệu PO hiện tại: 'db' = ERP thật, 'demo' = dữ liệu mẫu. */
 adminRouter.get('/data-mode', (_req, res) => {
@@ -64,7 +66,10 @@ adminRouter.get('/users', async (req, res, next) => {
     return;
   }
   try {
-    res.json({ users: await listUsers(), mode: 'sql' });
+    /* Không trả token_version ra giao diện: đây là chi tiết nội bộ dùng để huỷ phiên,
+       người dùng không cần biết và cũng không nên lộ. */
+    const users = (await listUsers()).map((user) => ({ ...user, tokenVersion: undefined }));
+    res.json({ users, mode: 'sql' });
   } catch (error) {
     next(error);
   }

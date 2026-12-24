@@ -25,8 +25,30 @@ const guestProfile = () => ({
 });
 
 const loginAttempts = new Map();
+/* Đếm riêng theo IP: giới hạn cũ tính theo cặp IP + tên đăng nhập nên chỉ cần đổi
+   tên là dò được vô hạn. Bộ đếm này chặn theo IP bất kể tên gì. */
+const ipAttempts = new Map();
+const IP_MAX_FAILS = 60;
+/* Đếm riêng số lần xin phiên khách của một IP (không trộn với số lần đăng nhập sai,
+   vì cả văn phòng dùng chung một IP Internet). */
+const guestHits = new Map();
+const GUEST_MAX_PER_WINDOW = 60;
+/* Token đã đăng xuất (jti -> thời điểm hết hiệu lực). Không có danh sách này thì
+   cookie cũ vẫn dùng được tới lúc hết hạn, kể cả sau khi người dùng bấm Đăng xuất. */
+const revokedTokens = new Map();
 /** Nhớ tạm trạng thái tài khoản 15 giây để mỗi request không phải hỏi DB một lần. */
 const sessionCache = new Map();
+
+/* Dọn rác định kỳ: trước đây các Map này chỉ được xoá khi gặp lại đúng khoá cũ,
+   gửi nhiều tên đăng nhập lạ là bộ nhớ phình dần. */
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, entry] of loginAttempts) if (entry.resetAt <= now) loginAttempts.delete(key);
+  for (const [key, entry] of ipAttempts) if (entry.resetAt <= now) ipAttempts.delete(key);
+  for (const [key, entry] of guestHits) if (entry.resetAt <= now) guestHits.delete(key);
+  for (const [key, exp] of revokedTokens) if (exp <= now) revokedTokens.delete(key);
+  for (const [key, entry] of sessionCache) if (entry.until <= now) sessionCache.delete(key);
+}, 5 * 60 * 1000).unref();
 
 /**
  * Ngôn ngữ chính của tài khoản: đọc trong swh.users.lang (đi theo tài khoản, không
@@ -67,8 +89,32 @@ const recordFailure = (key, now) => {
   entry.count += 1;
 };
 
+/** Giới hạn theo IP, độc lập với tên đăng nhập (chống đổi tên để dò mật khẩu). */
+const ipKey = (req) => String(req.ip ?? req.socket?.remoteAddress ?? 'unknown');
+
+const isIpRateLimited = (ip, now) => {
+  const entry = ipAttempts.get(ip);
+  if (!entry) return false;
+  if (entry.resetAt <= now) {
+    ipAttempts.delete(ip);
+    return false;
+  }
+  return entry.count >= IP_MAX_FAILS;
+};
+
+const recordIpFailure = (ip, now) => {
+  const entry = ipAttempts.get(ip);
+  if (!entry || entry.resetAt <= now) {
+    ipAttempts.set(ip, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+    return;
+  }
+  entry.count += 1;
+};
+
 const sign = (payload) => {
-  const body = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  /* jti = mã phiên duy nhất, để lúc đăng xuất đưa đúng token đó vào danh sách thu hồi. */
+  const withId = { ...payload, jti: payload.jti ?? crypto.randomUUID() };
+  const body = Buffer.from(JSON.stringify(withId), 'utf8').toString('base64url');
   const signature = crypto
     .createHmac('sha256', config.auth.secret)
     .update(body)
@@ -90,6 +136,7 @@ const verify = (token) => {
   try {
     const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
     if (!payload?.u || !payload?.exp || payload.exp < Date.now()) return null;
+    if (payload.jti && revokedTokens.has(payload.jti)) return null;
     return payload;
   } catch {
     return null;
@@ -185,6 +232,25 @@ export const requireWrite = (req, res, next) => {
   next();
 };
 
+/**
+ * Tài khoản còn mật khẩu tạm (vừa được quản trị tạo / đặt lại) thì chỉ được đổi
+ * mật khẩu, chưa được dùng phần còn lại. Trước đây cờ must_change chỉ hiện ở giao
+ * diện, máy chủ vẫn cho dùng đầy đủ — nghĩa là tài khoản mật khẩu mặc định vẫn
+ * làm được mọi thứ.
+ */
+export const requirePasswordChanged = (req, res, next) => {
+  if (req.user?.mustChange && req.user.role !== 'guest') {
+    res.status(428).json({
+      error: {
+        code: 'MUST_CHANGE_PASSWORD',
+        message: 'Tài khoản đang dùng mật khẩu tạm, cần đổi mật khẩu trước khi tiếp tục',
+      },
+    });
+    return;
+  }
+  next();
+};
+
 export const authRouter = Router();
 
 authRouter.post('/login', async (req, res, next) => {
@@ -192,13 +258,15 @@ authRouter.post('/login', async (req, res, next) => {
   const password = String(req.body?.password ?? '');
   const now = Date.now();
   const key = clientKey(req, username);
+  const ip = ipKey(req);
 
   if (!config.auth.secret) {
     res.status(503).json({ error: { code: 'AUTH_DISABLED', message: 'Chưa cấu hình AUTH_SECRET' } });
     return;
   }
 
-  if (isRateLimited(key, now)) {
+  /* Hai lớp: theo IP (không đổi tên được) và theo IP + tên (chặn dò một tài khoản). */
+  if (isIpRateLimited(ip, now) || isRateLimited(key, now)) {
     res.status(429).json({
       error: { code: 'TOO_MANY_ATTEMPTS', message: 'Sai quá nhiều lần, thử lại sau 15 phút' },
     });
@@ -231,6 +299,7 @@ authRouter.post('/login', async (req, res, next) => {
       const result = await authenticate(username, password);
       if (!result.ok) {
         recordFailure(key, now);
+        recordIpFailure(ip, now);
         if (result.reason === 'BLOCKED') {
           res.status(403).json({
             error: { code: 'ACCOUNT_BLOCKED', message: 'Tài khoản đã bị chặn. Liên hệ quản trị hệ thống.' },
@@ -245,6 +314,7 @@ authRouter.post('/login', async (req, res, next) => {
 
       const user = result.user;
       loginAttempts.delete(key);
+      ipAttempts.delete(ip);
       sessionCache.delete(user.id);
       const token = sign({ u: user.username, uid: user.id, r: user.role, tv: user.tokenVersion, exp: now + MAX_AGE_SECONDS * 1000 });
       res.cookie(COOKIE_NAME, token, {
@@ -302,6 +372,9 @@ authRouter.post('/login', async (req, res, next) => {
 
 authRouter.post('/logout', (req, res) => {
   const payload = verify(readCookie(req));
+  /* Đưa token vừa dùng vào danh sách thu hồi: từ đây cookie cũ (nếu bị sao chép)
+     không còn giá trị, thay vì sống tiếp tới lúc hết hạn. */
+  if (payload?.jti) revokedTokens.set(payload.jti, payload.exp);
   if (payload?.uid) sessionCache.delete(payload.uid);
   res.clearCookie(COOKIE_NAME, { path: '/' });
   res.json({ ok: true });
@@ -331,7 +404,20 @@ authRouter.post('/guest-login', (req, res) => {
     res.status(403).json({ error: { code: 'GUEST_DISABLED', message: 'Tài khoản khách đang tắt' } });
     return;
   }
-  const token = sign({ u: config.guest.username, r: 'guest', g: 1, exp: Date.now() + MAX_AGE_SECONDS * 1000 });
+  /* Endpoint này không cần mật khẩu nên cũng phải có giới hạn, nếu không một máy
+     có thể xin hàng nghìn phiên khách liên tục. */
+  const ip = ipKey(req);
+  const now = Date.now();
+  const hit = guestHits.get(ip);
+  if (hit && hit.resetAt > now && hit.count >= GUEST_MAX_PER_WINDOW) {
+    res.status(429).json({
+      error: { code: 'TOO_MANY_ATTEMPTS', message: 'Thử quá nhiều lần, quay lại sau 15 phút' },
+    });
+    return;
+  }
+  if (!hit || hit.resetAt <= now) guestHits.set(ip, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+  else hit.count += 1;
+  const token = sign({ u: config.guest.username, r: 'guest', g: 1, exp: now + MAX_AGE_SECONDS * 1000 });
   res.cookie(COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'lax',

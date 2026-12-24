@@ -14,7 +14,9 @@ const FILE = path.join(here, '..', 'data', 'user-settings.json');
 
 const CODE_PATTERN = /^[A-Za-z0-9._-]{1,40}$/;
 const MAX_GROUPS = 40;
-export const MIN_PASSWORD_LENGTH = 6;
+/* Mật khẩu mới phải từ 10 ký tự: ứng dụng mở ra Internet nên 6 ký tự là quá ngắn.
+   Mật khẩu cũ đang dùng vẫn đăng nhập được, chỉ mật khẩu đổi/tạo mới bị kiểm tra. */
+export const MIN_PASSWORD_LENGTH = 10;
 
 // Đọc lại từ file mỗi lần (file nhỏ) để sửa tay hoặc khởi động lại không bị dữ liệu cũ.
 const readAll = () => {

@@ -13,6 +13,9 @@ const asNumber = (value, fallback) => {
 export const config = {
   host: env.API_HOST || '127.0.0.1',
   port: asNumber(env.PORT, 3002),
+  /* Chạy trên máy chủ thật (pm2 đặt NODE_ENV=production). Dùng để ẩn chi tiết lỗi
+     và bật các header chỉ có nghĩa khi đã có HTTPS. */
+  production: String(env.NODE_ENV ?? '').toLowerCase() === 'production',
   corsOrigin: env.CORS_ORIGIN || 'http://localhost:5175',
   auth: {
     username: String(env.AUTH_USER ?? '').trim(),

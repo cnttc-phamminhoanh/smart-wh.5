@@ -11,3 +11,4 @@ WH PO List.xlsx
 api/sql/
 deploy/DEPLOY.md
 deploy/nginx-smart-wh.conf
+tools/qa/

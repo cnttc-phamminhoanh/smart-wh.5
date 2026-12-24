@@ -1253,8 +1253,11 @@ const FAIL_PLAN_ICONS = {
   none: HelpCircle,
 };
 
-/* Trang nghiệp vụ để các bộ phận cập nhật giải pháp xử lý cho từng lô hàng lỗi. */
-const FAIL_SOLUTION_URL = 'http://172.18.1.12:4003/fail_materials/';
+/* Trang nghiệp vụ để các bộ phận cập nhật giải pháp xử lý cho từng lô hàng lỗi.
+   Trỏ qua đường dẫn tương đối để không lộ địa chỉ máy chủ nội bộ trong file JS công khai
+   và để link vẫn mở được khi ứng dụng chạy HTTPS. nginx chuyển tiếp /fail-materials/
+   sang máy 172.18.1.12:4003 (xem deploy/nginx-smart-wh.conf). */
+const FAIL_SOLUTION_URL = '/fail-materials/';
 
 /* Ngưỡng chia nhóm tuổi — giữ đúng như câu SQL và như file Excel xuất ra. */
 const FAIL_AGE_FILTERS = {
