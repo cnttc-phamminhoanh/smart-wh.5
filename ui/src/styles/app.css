@@ -16549,3 +16549,288 @@ button.pk-date:hover {
 /* Thẻ lệnh sản xuất: id nằm ngay sau số lệnh */
 .stk-d-temp i.id { margin-left:0; background:#eef3fd; color:#2f4a7d; }
 .stk-d-temp i.id + em { margin-left:auto; }
+
+/* ============================================================
+   Hộp thoại & bảng trên điện thoại / iPad
+   ============================================================ */
+
+/* ---------- Nút trong hộp "Quét mã QR" và "Cấu hình nhóm & dãy kệ" ----------
+   Trước đây nút phụ là nút trắng viền xám, "chọn cả khu" là chữ gạch chân trần,
+   ô tick là vuông nhỏ viền mảnh — nhìn như nút mặc định của trình duyệt.
+   Nay gộp về một bộ kiểu thống nhất với phần còn lại của app. */
+.group-modal .btn { height:36px; padding:0 16px; font-size:12.5px; }
+.group-modal .btn-ghost { background:#faf7ff; border-color:#e7ddf6; color:#5f5178; }
+.group-modal .btn-ghost:not(:disabled):hover {
+  background:#f1eaff; border-color:#d6c6f5; color:var(--violet-ink);
+}
+.group-modal .group-head .btn-icon {
+  width:32px; height:32px; border-radius:11px;
+  background:#faf7ff; border-color:#ece3f7; color:#7a6b92;
+}
+.group-modal .group-head .btn-icon:hover {
+  background:#f1eaff; border-color:#d6c6f5; color:var(--violet-ink);
+}
+
+/* Ô gõ mã + nút "Kiểm tra": nút tím đặc, cùng tông với nút mở hộp quét. */
+.qscan-manual input { height:36px; border-radius:11px; }
+.qscan-manual .btn {
+  height:36px; padding:0 15px; border:0; border-radius:11px;
+  background:linear-gradient(135deg,#9074f2,#6f45d6); color:#fff;
+  font-size:12px; box-shadow:0 8px 18px -12px #6f45d6;
+}
+.qscan-manual .btn:not(:disabled):hover { background:linear-gradient(135deg,#8163ee,#5f37c7); }
+.qscan-manual .btn:disabled { opacity:.45; box-shadow:none; }
+
+/* Chân hộp quét: "quét lại" chỉ để icon (đã có tooltip) cho hàng nút thoáng. */
+.qscan .group-foot-right .btn { height:36px; padding:0 14px; font-size:12px; }
+.qscan .group-foot-right .btn.qscan-redo { width:36px; flex:0 0 36px; padding:0; justify-content:center; }
+.qscan-redo span { display:none; }
+.btn.qscan-add { background:#f2fbf7; border-color:#cfe9dd; color:#0b6d58; }
+.btn.qscan-add:hover:not(:disabled) { background:#e6f7ef; border-color:#b7e2cd; }
+
+/* Tab của hộp cấu hình: cao hơn một chút cho dễ bấm trên máy cảm ứng. */
+.set-tab { height:32px; }
+
+/* "Chọn cả khu": từ chữ gạch chân thành nút viên nhỏ, cùng tông tím với ô dãy. */
+.rack-group-all {
+  height:24px; padding:0 10px; border-radius:8px;
+  border:1px solid #e4d8f6; background:#f7f2ff; color:#6a48bd;
+  font-size:10.5px; font-weight:800; text-decoration:none;
+  transition:background .15s ease,border-color .15s ease,color .15s ease;
+}
+.rack-group-all:hover:not(:disabled) { background:#efe6ff; border-color:#cfb9f2; color:#5735a8; }
+.rack-group-all:disabled { background:#f7f5fa; border-color:#eee9f4; color:#b9b0c6; }
+
+/* Ô chọn dãy kệ: nền tím rất nhạt, chọn rồi thì chuyển tông hồng dâu như các nút chính. */
+.rack-tile {
+  height:30px; padding:0 11px; border-radius:10px;
+  background:#fbf8ff; border-color:#e9dff8; font-size:11.5px;
+  transition:background .15s ease,border-color .15s ease,transform .15s ease,box-shadow .15s ease;
+}
+.rack-tile:hover { background:#f4edff; border-color:#cdb4f0; transform:translateY(-1px); }
+.rack-tile[data-on=true] {
+  background:linear-gradient(135deg,#ffeaf3,#ffdcea); border-color:#ffb0cb; color:#b52c63;
+  box-shadow:0 6px 14px -10px #ff7aa8;
+}
+.rack-tile[data-taken=true] { transform:none; box-shadow:none; }
+
+/* Ô tick nhóm mã: bo tròn, có nền nhạt để thấy ngay là bấm được. */
+.group-toggle {
+  width:22px; height:22px; border-radius:8px;
+  background:#f4efff; border-color:#e4d8f6; color:#8f76c9;
+}
+.group-item:hover .group-toggle { border-color:#cdb4f0; color:#6a48bd; }
+
+/* ---------- Thẻ "Kệ hàng trống": ba nhãn kho luôn nằm MỘT hàng ----------
+   Trước đây F3 một hàng, F7/F10 hàng nữa nên thẻ cao hơn hẳn các thẻ KPI khác. */
+@media (max-width:700px) {
+  .db-slot-chips { flex-wrap:nowrap; height:22px; gap:3px; }
+  .db-slot-chip { padding:1px 4px; gap:3px; }
+  .db-slot-chip em { font-size:7.8px; }
+  .db-slot-chip b { font-size:10px; }
+}
+@media (max-width:380px) {
+  .db-slot-chips { gap:2px; }
+  .db-slot-chip { padding:1px 3px; gap:2px; }
+  .db-slot-chip em { font-size:7.2px; }
+  .db-slot-chip b { font-size:9.5px; }
+}
+
+/* ---------- Bề rộng cột bảng tài khoản (trước đây đặt cứng trong JSX) ---------- */
+.users-table .u-col-user { width:19%; }
+.users-table .u-col-name { width:20%; }
+.users-table .u-col-role { width:13%; }
+.users-table .u-col-status { width:11%; }
+.users-table .u-col-cfg { width:14%; }
+.users-table .u-col-last { width:13%; }
+.users-table .u-col-act { width:10%; }
+
+/* Hàng kệ sắt G: tự xuống dòng theo bề rộng cột, không bị cắt ở mép như trước. */
+.wp-g-row { grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); }
+
+/* ---------- iPad (701–1024px) ---------- */
+@media (min-width:701px) and (max-width:1024px) {
+  /* Phiếu phát liệu: cột trạng thái rộng hơn để nhãn không bị cắt. */
+  .issue-search { width:190px; flex:0 1 190px; }
+  .issue-seg-btn { height:28px; padding:0 10px; font-size:11px; }
+  .issue-table th, .issue-table td { padding-left:8px; padding-right:8px; }
+  .issue-table th:nth-child(1), .issue-table td:nth-child(1) { width:20%; }
+  .issue-table th:nth-child(2), .issue-table td:nth-child(2) { width:11%; }
+  .issue-table th:nth-child(3), .issue-table td:nth-child(3) { width:14%; }
+  .issue-table th:nth-child(4), .issue-table td:nth-child(4) { width:19%; }
+  .issue-table th:nth-child(5), .issue-table td:nth-child(5) { width:12%; }
+  .issue-table th:nth-child(6), .issue-table td:nth-child(6) { width:10%; }
+  .issue-table th:nth-child(7), .issue-table td:nth-child(7) { width:14%; }
+  .issue-table thead th { font-size:9.5px; }
+  /* Số phiếu và số lô là mã dài: bớt cỡ chữ một chút để hiện đủ, không bị "…". */
+  .issue-table .issue-no, .issue-table .issue-lot { font-size:11.5px; }
+
+  /* Tài khoản: chừa đủ chỗ cho hai nút thao tác và cột giờ đăng nhập. */
+  .users-table .u-col-user { width:17%; }
+  .users-table .u-col-name { width:19%; }
+  .users-table .u-col-role { width:13%; }
+  .users-table .u-col-status { width:11%; }
+  .users-table .u-col-cfg { width:14%; }
+  .users-table .u-col-last { width:15%; }
+  .users-table .u-col-act { width:11%; }
+  .users-table thead th, .users-table tbody td { padding-left:6px; padding-right:6px; }
+  .users-actions { gap:4px; }
+
+  /* Hộp cấu hình: vừa bề ngang iPad, không sát mép màn hình. */
+  .rack-modal,.set-modal { width:min(680px,94vw); }
+}
+
+/* ---------- Điện thoại (≤700px) ---------- */
+@media (max-width:700px) {
+  /* --- Phiếu phát liệu: vẫn phải tìm và lọc được (trước đây cả khối này bị ẩn) --- */
+  .issue-page .table-head { align-items:flex-start; }
+  .issue-page .table-head-right {
+    display:flex; flex-direction:column; align-items:stretch;
+    width:100%; margin-left:0; gap:8px;
+  }
+  .issue-page .issue-search { width:100%; flex:1 1 auto; height:36px; }
+  .issue-page .issue-seg { width:100%; justify-content:flex-start; overflow-x:auto; scrollbar-width:none; }
+  .issue-page .issue-seg::-webkit-scrollbar { display:none; }
+  .issue-page .issue-seg-btn { flex:1 0 auto; justify-content:center; height:30px; padding:0 10px; font-size:11.5px; }
+
+  /* Bảng phiếu → thẻ: số phiếu + trạng thái ở hàng đầu, các thông tin xếp 2 cột. */
+  .issue-page .table-scroll { padding:8px 10px 4px; }
+  .issue-table, .issue-table tbody { display:block; width:100%; }
+  .issue-table thead { display:none; }
+  .issue-table tbody tr[data-state] {
+    position:relative; display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:8px 10px; margin:0 0 8px; padding:11px 12px 12px;
+    border:1px solid var(--line); border-radius:14px; background:#fff;
+    box-shadow:0 6px 16px -14px #6b4bb0;
+  }
+  .issue-table tbody tr[data-state]:last-child { margin-bottom:0; }
+  .issue-table tbody tr[data-state] > td {
+    display:block; width:auto; padding:0; border:0;
+    white-space:normal; overflow:visible; text-overflow:clip;
+  }
+  .issue-table tbody tr[data-state] > td[data-label]::before {
+    content:attr(data-label); display:block; margin-bottom:2px;
+    font-size:8.6px; font-weight:900; letter-spacing:.04em; text-transform:uppercase; color:#a294b8;
+  }
+  .issue-table tbody tr[data-state] > td:nth-child(1) { grid-column:1 / -1; padding-right:92px; }
+  .issue-table tbody tr[data-state] > td:nth-child(7) { position:absolute; top:11px; right:12px; }
+  .issue-table tbody tr[data-state] > td:nth-child(6) { grid-column:1 / -1; }
+  .issue-table tbody tr[data-state] > td.num { text-align:left; padding-left:0; }
+  .issue-table .issue-no { font-size:13px; }
+  .issue-table .issue-sub { display:block; margin-top:2px; }
+  .issue-table .issue-go { display:none; }
+
+  /* Hộp chi tiết phiếu: 4 ô thông tin xếp 2 cột cho đủ chỗ, mỗi dòng vật tư là một thẻ nhỏ. */
+  .place-modal.is-issue { width:calc(100vw - 16px); max-height:92vh; }
+  .issue-head { padding:12px 14px; gap:10px; align-items:flex-start; }
+  .issue-head-icon { width:36px; height:36px; border-radius:12px; }
+  .issue-head-no { font-size:15px; }
+  .issue-head-sub { gap:2px 10px; font-size:11px; }
+  .issue-head-right { flex-direction:column-reverse; align-items:flex-end; gap:6px; }
+  .issue-detail { padding:11px 12px 12px; }
+  .issue-facts { grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+  .issue-fact b { font-size:12.5px; white-space:normal; }
+  .issue-lines-head { height:auto; flex-wrap:wrap; gap:6px; }
+  .issue-chips { flex-wrap:wrap; overflow:visible; }
+  .issue-lines { max-height:none; }
+  .issue-lines .po-table, .issue-lines .po-table tbody { display:block; width:100%; }
+  .issue-lines .po-table thead { display:none; }
+  .issue-lines .po-table tbody tr {
+    display:flex; flex-wrap:wrap; align-items:center; gap:5px 8px;
+    padding:10px 12px; border-bottom:1px solid #f2e9fb;
+  }
+  .issue-lines .po-table tbody tr:last-child { border-bottom:0; }
+  .issue-lines .po-table td { display:block; width:auto; padding:0; border:0; white-space:normal; }
+  /* Bề rộng cột cứng của bản máy tính phải được gỡ đúng mức, nếu không đơn vị bị đẩy xuống hàng. */
+  .issue-lines .po-table td:nth-child(n) { width:auto; }
+  .issue-lines .po-table tbody tr:nth-child(even) td,
+  .issue-lines .po-table tbody tr:hover td { background:transparent; }
+  .issue-lines .po-table td.issue-idx { order:1; }
+  /* Mã NPL chiếm chỗ còn lại để "số lượng + đơn vị" dính nhau ở mép phải. */
+  .issue-lines .po-table td:nth-child(3) { order:2; flex:1 1 auto; }
+  .issue-lines .po-table td:nth-child(5) { order:3; padding-left:0; }
+  .issue-lines .po-table td.issue-unit { order:4; }
+  .issue-lines .po-table td.issue-name {
+    order:5; flex:1 0 100%; max-width:none; font-size:12px; color:var(--ink-2);
+  }
+  .issue-lines .po-table td:nth-child(8) { order:6; }
+  .issue-lines .po-table td:nth-child(7) { order:7; flex:1 1 auto; min-width:0; }
+  .issue-lines .po-table td:nth-child(2) { order:8; flex:1 0 100%; }
+  .issue-lines .po-table td[data-label]::before {
+    content:attr(data-label) ": ";
+    font-size:9px; font-weight:900; letter-spacing:.03em; text-transform:uppercase; color:#a294b8;
+  }
+  .issue-detail-foot { flex-direction:column; align-items:stretch; gap:8px; }
+  .issue-detail-foot .issue-note { width:100%; }
+  .issue-detail-foot .btn { width:100%; justify-content:center; height:40px; }
+
+  /* --- Quản lý tài khoản: bảng → thẻ --- */
+  .users-head { flex-wrap:wrap; gap:8px; }
+  .users-add { height:32px; padding:0 12px; font-size:12px; }
+  .users-table-wrap { padding:8px 10px; }
+  .users-table, .users-table tbody { display:block; width:100%; }
+  .users-table colgroup, .users-table thead { display:none; }
+  .users-table tbody tr {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; gap:7px 10px;
+    margin:0 0 8px; padding:11px 12px;
+    border:1px solid var(--line); border-radius:14px; background:#fff;
+    box-shadow:0 6px 16px -14px #6b4bb0;
+  }
+  .users-table tbody tr:last-child { margin-bottom:0; }
+  .users-table tbody tr[data-self=true] { background:#fffaf2; border-color:#ffe6c9; }
+  .users-table tbody td,
+  .users-table tbody tr:hover td,
+  .users-table tbody tr[data-self=true] td {
+    display:block; width:auto; padding:0; border:0; background:transparent;
+    white-space:normal; overflow:visible; text-overflow:clip;
+  }
+  .users-table tbody td:nth-child(1) { grid-column:1; grid-row:1; align-self:center; }
+  .users-table tbody td:nth-child(4) { grid-column:2; grid-row:1; justify-self:end; }
+  .users-table tbody td:nth-child(2) { grid-column:1 / -1; grid-row:2; }
+  .users-table tbody td:nth-child(3) { grid-column:1; grid-row:3; }
+  .users-table tbody td:nth-child(5) { grid-column:2; grid-row:3; justify-self:end; align-self:center; }
+  .users-table tbody td:nth-child(6) { grid-column:1; grid-row:4; align-self:center; }
+  .users-table tbody td:nth-child(7) { grid-column:2; grid-row:4; justify-self:end; }
+  .users-table tbody td[data-label]::before {
+    content:attr(data-label) ": ";
+    font-size:9px; font-weight:900; letter-spacing:.03em; text-transform:uppercase; color:#a294b8;
+  }
+  .users-actions .btn-icon { width:30px; height:30px; }
+
+  /* --- Sơ đồ kho: hai dãy kệ xếp dọc thành một cột, hết cảnh bị cắt nửa ô --- */
+  .wp-lanes, .wp-lanes[data-wh=F10] { grid-template-columns:minmax(0,1fr); gap:14px; }
+  .wp-aisle { display:none; }
+
+  /* --- Hộp cấu hình nhóm & dãy kệ --- */
+  .group-modal { width:calc(100vw - 16px); max-height:calc(100vh - 24px); border-radius:18px; }
+  .rack-modal,.set-modal { width:calc(100vw - 16px); }
+  .group-head { padding:13px 14px 10px; }
+  .group-head h2 { font-size:15px; }
+  .group-head p { font-size:11px; }
+  .set-tabs { width:auto; margin:0 14px; }
+  .set-tab { flex:1 1 0; padding:0 8px; font-size:11px; }
+  .group-search { margin:10px 14px 8px; }
+  .group-search input { height:38px; }
+  .group-list { margin:0 14px; max-height:none; }
+  .rack-scroll { padding:10px 14px; }
+  /* Chọn kho: nhãn một hàng, ba nút kho một hàng dưới — không còn chữ xuống dòng lệch. */
+  .rack-whs { flex-direction:column; align-items:stretch; gap:6px; }
+  .rack-whs .pk-whs { width:100%; margin:0; }
+  .rack-whs .pk-wh { flex:1 1 0; justify-content:center; padding:6px 8px; }
+  .group-picked { padding:8px 14px 4px; flex-direction:column; gap:4px; }
+  .group-picked-label { padding-top:0; }
+  .group-foot { padding:10px 14px 12px; gap:8px; }
+  .group-foot .btn { height:38px; padding:0 14px; font-size:12px; }
+  .group-foot-right { gap:8px; }
+
+  /* --- Hộp quét mã: nút to hơn cho dễ bấm --- */
+  .qscan .group-foot-right .btn { height:38px; }
+  .qscan .group-foot-right .btn.qscan-redo { flex:0 0 38px; width:38px; }
+  .qscan-manual input, .qscan-manual .btn { height:38px; }
+}
+
+/* Máy rất hẹp (iPhone SE…): bốn nút trạng thái phiếu vẫn nằm gọn một hàng. */
+@media (max-width:430px) {
+  .issue-page .issue-seg-btn { padding:0 8px; font-size:11px; gap:4px; }
+  .issue-page .issue-seg-btn b { min-width:16px; height:16px; font-size:9.5px; }
+}

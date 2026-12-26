@@ -203,14 +203,15 @@ const sortRows = (list) => [...list].sort((a, b) => {
 
       <div className="users-table-wrap">
         <table className="users-table">
+          {/* Bề rộng cột đặt trong CSS (không đặt cứng ở đây) để iPad / điện thoại đổi lại được. */}
           <colgroup>
-            <col style={{ width: '19%' }} />
-            <col style={{ width: '20%' }} />
-            <col style={{ width: '13%' }} />
-            <col style={{ width: '11%' }} />
-            <col style={{ width: '14%' }} />
-            <col style={{ width: '13%' }} />
-            <col style={{ width: '10%' }} />
+            <col className="u-col-user" />
+            <col className="u-col-name" />
+            <col className="u-col-role" />
+            <col className="u-col-status" />
+            <col className="u-col-cfg" />
+            <col className="u-col-last" />
+            <col className="u-col-act" />
           </colgroup>
           <thead>
             <tr>
@@ -275,7 +276,7 @@ const sortRows = (list) => [...list].sort((a, b) => {
                     <span className="users-config-none">{t('users.cfgNone')}</span>
                   )}
                 </td>
-                <td className="users-dim">{row.lastLoginAt ? formatDateTime(row.lastLoginAt) : t('users.never')}</td>
+                <td className="users-dim" data-label={t('users.colLast')}>{row.lastLoginAt ? formatDateTime(row.lastLoginAt) : t('users.never')}</td>
                 <td className="is-mid">
                   <span className="users-actions">
                     <button

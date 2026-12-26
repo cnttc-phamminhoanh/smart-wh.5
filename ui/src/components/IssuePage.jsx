@@ -414,10 +414,11 @@ export default function IssuePage({ active = true }) {
                       {row.created_by_name || '—'}
                     </small>
                   </td>
-                  <td className="issue-date">
+                  {/* data-label: trên điện thoại bảng đổi thành thẻ, nhãn cột hiện ngay trên giá trị. */}
+                  <td className="issue-date" data-label={t('issue.col.sheetDate')}>
                     {row.sheet_date ? formatDate(String(row.sheet_date).slice(0, 10)) : '—'}
                   </td>
-                  <td>
+                  <td data-label={t('issue.col.mat')}>
                     {row.mat_first ? (
                       <span className="issue-mat" title={row.mat_count > 1 ? t('issue.matCount', { n: row.mat_count }) : row.mat_first}>
                         {row.mat_first}
@@ -425,7 +426,7 @@ export default function IssuePage({ active = true }) {
                       </span>
                     ) : <span className="db-muted">—</span>}
                   </td>
-                  <td>
+                  <td data-label={t('issue.col.lots')}>
                     {row.lot_count ? (
                       <span className="issue-lot" title={t('issue.lotCount', { n: row.lot_count })}>
                         {row.lot_first || '—'}
@@ -433,7 +434,7 @@ export default function IssuePage({ active = true }) {
                       </span>
                     ) : <span className="db-muted">—</span>}
                   </td>
-                  <td className="num">
+                  <td className="num" data-label={t('issue.col.qty')}>
                     {row.qty_sum == null
                       ? '—'
                       : row.unit_count > 1
@@ -445,7 +446,7 @@ export default function IssuePage({ active = true }) {
                           </span>
                         )}
                   </td>
-                  <td>
+                  <td data-label={t('issue.moNo')}>
                     {row.mo_no ? (
                       <span className="issue-mo" title={row.mo_no}>{row.mo_no}</span>
                     ) : <span className="db-muted">—</span>}
@@ -596,13 +597,14 @@ export default function IssuePage({ active = true }) {
                     <tbody>
                       {detail.lines.map((line, index) => (
                         <tr key={`${line.sheet_id}-${line.goods_no}`}>
+                          {/* data-label: trên điện thoại mỗi dòng vật tư thành một thẻ nhỏ. */}
                           <td className="issue-idx">{index + 1}</td>
-                          <td><span className="issue-line-id">{line.sheet_id ?? '—'}</span></td>
+                          <td data-label={t('issue.line.id')}><span className="issue-line-id">{line.sheet_id ?? '—'}</span></td>
                           <td><span className="issue-mat">{line.goods_no}</span></td>
                           <td className="issue-name" title={line.goods_name}>{line.goods_name || '—'}</td>
                           <td className="num"><span className="issue-qty">{line.qty == null ? '—' : formatNumber(line.qty)}</span></td>
                           <td className="issue-unit">{line.unit_no || '—'}</td>
-                          <td><span className="issue-lot">{line.made_lot || '—'}</span></td>
+                          <td data-label={t('issue.line.lot')}><span className="issue-lot">{line.made_lot || '—'}</span></td>
                           <td>
                             <span className="issue-wh" data-wh={String(line.st_no ?? '')} title={whLabel(line.st_no)}>
                               {whLabel(line.st_no)}
