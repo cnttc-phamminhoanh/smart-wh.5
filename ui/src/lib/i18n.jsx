@@ -39,7 +39,6 @@ const DICT = {
     'login.guestButton': 'Đăng nhập khách',
     'lang.primary': 'Ngôn ngữ chính',
     'lang.primaryHint': 'Lần đăng nhập sau sẽ mở đúng ngôn ngữ này.',
-    'lang.backPrimary': 'Về ngôn ngữ chính',
 
     'lang.label': 'Ngôn ngữ',
 
@@ -616,7 +615,7 @@ const DICT = {
     'db.menu': 'Bảng điều khiển kho',
     'db.menuShort': 'số liệu quản lý',
     'db.badge': 'BẢNG ĐIỀU KHIỂN KHO',
-    'db.tab': 'Dashboard',
+    'db.tab': 'Tổng quan',
     'tabs.title': 'Chuyển trang',
     'qr.tab': 'Mã QR kệ',
     'qr.menu': 'Mã QR ô kệ',
@@ -1213,7 +1212,6 @@ const DICT = {
     'login.guestButton': 'Sign in as guest',
     'lang.primary': 'Primary language',
     'lang.primaryHint': 'Next sign-in opens in this language.',
-    'lang.backPrimary': 'Back to primary language',
 
     'lang.label': 'Language',
 
@@ -2379,7 +2377,6 @@ const DICT = {
     'login.guestButton': '以访客登录',
     'lang.primary': '首选语言',
     'lang.primaryHint': '下次登录将使用此语言。',
-    'lang.backPrimary': '回到首选语言',
 
     'lang.label': '语言',
 

@@ -211,7 +211,7 @@ function SkeletonRow() {
     <tr className="skeleton-row" aria-hidden="true">
       <td className="col-check" />
       {PO_COLUMNS.map((column) => (
-        <td key={column.key} className={['tier', tierClass(column.tier)].filter(Boolean).join(' ')}>
+        <td key={column.key} className={['tier', column.className, tierClass(column.tier)].filter(Boolean).join(' ')}>
           {skeletonWidth(column.key).map((width, i) => (
             <div
               key={i}
@@ -410,7 +410,7 @@ export default function PoTable({
   })();
 
   return (
-    <section className="card table-card">
+    <section className="card table-card po-list-card">
       <div className="table-head" data-opts={optsOpen ? 'true' : undefined}>
         <h3 className="table-title">
           <span className="count-pill">{loading && !data ? '…' : `${formatNumber(total)} PO`}</span>
@@ -418,18 +418,6 @@ export default function PoTable({
               khối riêng để khi mở "Tùy chọn" không bị đẩy lộn xộn. */}
           <span className="title-chips">
             <NccFilter value={applied.ncc} onChange={onNcc} />
-          {/* Tồn kho: mở trang nổi ngay trên nền danh sách PO, đóng bằng nút X để quay lại. */}
-          {onOpenStock && (
-            <button
-              type="button"
-              className="stock-open"
-              onClick={onOpenStock}
-              title={t('stock.btnTip')}
-            >
-              <Boxes size={13} />
-              {t('stock.btn')}
-            </button>
-          )}
             {hasFilter && (
               <span className="search-chip" title={t('table.searchChipTip')}>
                 <Search size={12} />
@@ -548,6 +536,19 @@ export default function PoTable({
               </button>
             )}
           </form>
+          {/* Tồn kho: mở trang nổi ngay trên nền danh sách PO. Đặt giữa ô tìm kiếm và nút
+              "PO đã lên kệ" để nằm cùng dãy nút thao tác, không lẫn với chip lọc bên trái. */}
+          {onOpenStock && (
+            <button
+              type="button"
+              className="stock-open"
+              onClick={onOpenStock}
+              title={t('stock.btnTip')}
+            >
+              <Boxes size={13} />
+              {t('stock.btn')}
+            </button>
+          )}
           {!readOnly && (
             <button
               type="button"
@@ -716,7 +717,7 @@ export default function PoTable({
                   {PO_COLUMNS.map((column) => (
                     <td
                       key={column.key}
-                      className={[tierClass(column.tier), alignClass(column.align)]
+                      className={[column.className, tierClass(column.tier), alignClass(column.align)]
                         .filter(Boolean).join(' ')}
                     >
                       {renderCell(

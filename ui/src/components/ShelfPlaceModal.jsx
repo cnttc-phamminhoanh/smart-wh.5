@@ -1085,6 +1085,9 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
                         {/* Ô đã đặt mức đầy thì ghi % ngay trên ô, kể cả ô chưa có dòng hàng nào
                             (ô bị khoá vì đầy 100% mà trống hàng vẫn phải nhìn ra được). */}
                         {pct > 0 && <span className="wp-cap">{pct}%</span>}
+                        {/* Điện thoại: ô quá nhỏ, chữ % đè lên số thứ tự ô nên thay bằng
+                            thanh đầy mảnh ở đáy ô (số % chính xác vẫn có trong tooltip). */}
+                        {pct > 0 && <span className="wp-slot-gauge" style={{ '--pct': pct }} aria-hidden="true" />}
                       </button>
                     );
                   })}

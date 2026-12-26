@@ -10825,28 +10825,6 @@ button.pk-date:hover {
   text-overflow:ellipsis;
   max-width:210px;
 }
-.lang-switch .lang-back {
-  height:22px;
-  min-width:22px;
-  padding:0 4px;
-  border:0;
-  border-radius:999px;
-  background:none;
-  font-family:inherit;
-  font-size:12px;
-  font-weight:900;
-  line-height:1;
-  color:var(--brand-ink);
-  cursor:pointer;
-}
-.lang-switch .lang-back:hover {
-  background:var(--brand-soft);
-}
-.lang-switch.is-mini .lang-back {
-  height:20px;
-  min-width:20px;
-  font-size:11px;
-}
 .db-tables {
   align-items:stretch;
 }
@@ -15144,28 +15122,31 @@ button.pk-date:hover {
   .nb-fact b {
     font-size:10.5px;
   }
-  .header-slot .qscan-lbl-short { display:none; }
-  .header-slot .view-toggle.qscan-open { width:30px; padding:0; justify-content:center; }
+  .header-right .qscan-lbl-short { display:none; }
+  .header-right .view-toggle.qscan-open { width:30px; padding:0; justify-content:center; }
 }
 
-/* Nút quét trong bảng chỉ dùng cho điện thoại; máy tính đã có nút trên header. */
+/* Nút quét trong bảng chỉ dùng cho điện thoại; máy tính đã có nút trên header.
+   Nút trên header nằm trong .header-right (không nằm trong .header-slot) — trước đây
+   chọn sai chỗ nên câu lệnh ẩn không có tác dụng, điện thoại hiện hai nút quét cùng lúc. */
 .qscan-inline { display:none; }
 @media (max-width: 560px) {
-  .header-slot .qscan-open { display:none; }
+  .header-right .qscan-open { display:none; }
   .table-head .qscan-inline {
     display:inline-flex;
     align-items:center;
     gap:5px;
     margin-left:auto;
     height:30px;
-    padding:0 11px;
-    border-radius:10px;
-    border:1px solid #bfe6d6;
-    background:#f2fbf7;
-    color:#0b6d58;
+    padding:0 12px;
+    border-radius:9px;
+    border:1px solid #6d45d4;
+    background:#6d45d4;
+    color:#fff;
     font-size:12px;
     font-weight:800;
     white-space:nowrap;
+    box-shadow:0 6px 14px -10px #4b2aa8;
   }
   /* Nút "Tùy chọn" nhường chỗ đẩy sang phải cho nút quét. */
   .table-head .th-opts { margin-left:6px; }
@@ -16833,4 +16814,288 @@ button.pk-date:hover {
 @media (max-width:430px) {
   .issue-page .issue-seg-btn { padding:0 8px; font-size:11px; gap:4px; }
   .issue-page .issue-seg-btn b { min-width:16px; height:16px; font-size:9.5px; }
+}
+
+/* ============================================================
+   Bộ nút của hộp "Quét mã QR" và hộp "Lên kệ"
+   Lấy đúng kiểu nút đóng của hộp giá trị hàng tồn kho (.db-kpi-close): ô vuông bo góc
+   nhỏ, nền trắng viền mảnh, canh giữa với tiêu đề. Nút chính tím đặc một màu (không
+   loang hồng–tím), nút phụ nền trắng viền mảnh — không còn nút trắng viền xám trông
+   giống ô nhập liệu, cũng không còn nút chữ trần.
+   ============================================================ */
+
+/* Ô X: cùng cỡ, cùng kiểu với .db-kpi-close, canh giữa hàng tiêu đề cho khỏi lệch. */
+.qscan .group-head,
+.place-modal.is-wide > .group-head { align-items:center; }
+.group-modal .group-head .btn-icon,
+.place-modal.is-wide > .group-head .btn-icon {
+  width:24px; height:24px; padding:0;
+  border-radius:8px;
+  border:1px solid var(--line);
+  background:#fff; color:var(--muted);
+  box-shadow:none;
+}
+.group-modal .group-head .btn-icon:hover,
+.place-modal.is-wide > .group-head .btn-icon:hover {
+  background:#f7f0ff; border-color:var(--line); color:var(--ink);
+}
+.group-modal .group-head .btn-icon svg,
+.place-modal.is-wide > .group-head .btn-icon svg { width:13px; height:13px; }
+
+/* --- Hộp quét mã: hàng nút dưới --- */
+.qscan .group-foot-right .btn {
+  height:34px; padding:0 14px; border-radius:10px; font-size:12px;
+}
+.qscan .group-foot-right .btn.btn-primary {
+  border:0; background:#6d45d4; color:#fff;
+  box-shadow:0 6px 14px -10px #4b2aa8;
+}
+.qscan .group-foot-right .btn.btn-primary:not(:disabled):hover {
+  background:#5c34bd; transform:none; box-shadow:0 8px 16px -10px #4b2aa8;
+}
+.qscan .group-foot-right .btn.qscan-close {
+  background:#fff; border:1px solid #e6e0f0; color:#5f5570;
+}
+.qscan .group-foot-right .btn.qscan-close:hover {
+  background:#f7f0ff; border-color:#ddd0f5; color:var(--violet-ink);
+}
+/* "Quét lại": ô vuông chỉ icon, cùng cỡ nút đóng. */
+.qscan .group-foot-right .btn.qscan-redo {
+  width:34px; flex:0 0 34px; padding:0; justify-content:center;
+  border-color:transparent; background:#f0eafc; color:#6a48bd;
+}
+.qscan .group-foot-right .btn.qscan-redo:hover { background:#e4d6fb; color:#5735a8; }
+/* "Thêm ô, quét tiếp": nền tím nhạt, không viền. */
+.qscan .group-foot-right .btn.qscan-add {
+  border-color:transparent; background:#f0eafc; color:#5b34b8;
+}
+.qscan .group-foot-right .btn.qscan-add:hover:not(:disabled) { background:#e4d6fb; color:#4d2ba3; }
+.qscan .group-foot-right .btn.qscan-add:disabled { background:#f5f3f8; color:#a9a2b8; }
+/* Ô gõ mã + nút "Kiểm tra": cùng một màu tím đặc với nút chính. */
+.qscan-manual input { height:34px; border-radius:10px; }
+.qscan-manual .btn {
+  height:34px; padding:0 15px; border:0; border-radius:10px;
+  background:#6d45d4; color:#fff; font-size:12px;
+  box-shadow:0 6px 14px -10px #4b2aa8;
+}
+.qscan-manual .btn:not(:disabled):hover { background:#5c34bd; transform:none; }
+.qscan-manual .btn:disabled { opacity:.45; box-shadow:none; }
+
+/* --- Hộp Lên kệ: hàng nút dưới và hàng trên --- */
+.place-foot-btns .btn { height:36px; padding:0 16px; border-radius:10px; font-size:12.5px; }
+.place-foot-btns .btn.btn-primary {
+  padding:0 18px; border:0; background:#6d45d4; color:#fff;
+  box-shadow:0 6px 14px -10px #4b2aa8;
+}
+.place-foot-btns .btn.btn-primary:not(:disabled):hover {
+  background:#5c34bd; transform:none; box-shadow:0 8px 18px -10px #4b2aa8;
+}
+.place-foot-btns .btn.btn-primary:disabled { box-shadow:none; }
+.place-foot-btns .btn.btn-ghost {
+  padding:0 15px; background:#fff; border:1px solid #e6e0f0; color:#5f5570;
+}
+.place-foot-btns .btn.btn-ghost:not(:disabled):hover {
+  background:#f7f0ff; border-color:#ddd0f5; color:var(--violet-ink);
+}
+/* "Quét mã ô" là lối tắt hay dùng nên tô tím nhạt; "Gợi ý lại" là nút phụ nền trắng. */
+.pk-top-right .btn.pk-scan {
+  height:32px; padding:0 12px; border-radius:10px; font-size:11.5px;
+  border-color:transparent; background:#f0eafc; color:#5b34b8;
+}
+.pk-top-right .btn.pk-scan:not(:disabled):hover { background:#e4d6fb; color:#4d2ba3; }
+.pk-top-right .btn.pk-again {
+  height:32px; padding:0 12px; border-radius:10px; font-size:11.5px;
+  border:1px solid #e6e0f0; background:#fff; color:#5f5570;
+}
+.pk-top-right .btn.pk-again:not(:disabled):hover {
+  background:#f7f0ff; border-color:#ddd0f5; color:var(--violet-ink);
+}
+/* Bước đặt mức độ đầy: cùng bộ nút với bước xếp. */
+.pk-fillstep-foot .btn { height:36px; border-radius:10px; }
+.pk-fillstep-foot .btn.btn-primary {
+  border:0; background:#6d45d4; color:#fff; box-shadow:0 6px 14px -10px #4b2aa8;
+}
+.pk-fillstep-foot .btn.btn-primary:not(:disabled):hover { background:#5c34bd; transform:none; }
+.pk-fillstep-foot .btn.btn-ghost { background:#fff; border:1px solid #e6e0f0; color:#5f5570; }
+.pk-fillstep-foot .btn.btn-ghost:not(:disabled):hover {
+  background:#f7f0ff; border-color:#ddd0f5; color:var(--violet-ink);
+}
+
+/* --- Nút lọc trên đầu bảng PO: trước đây nền trắng viền xám nên trông như ô nhập liệu --- */
+.view-toggle {
+  height:30px; padding:0 12px; border-radius:9px;
+  border:1px solid transparent; background:#f2eef8; color:#5c5470; font-weight:700;
+}
+.view-toggle:hover { background:#e7e0f4; color:var(--violet-ink); }
+.view-toggle[aria-pressed=true] {
+  background:#6d45d4; border-color:#6d45d4; color:#fff;
+}
+.view-toggle[aria-pressed=true]:hover { background:#5c34bd; color:#fff; }
+.view-toggle[aria-pressed=true] .shelf-count { background:#ffffff3d; color:#fff; }
+.view-toggle.btn-export { background:#f0eafc; border-color:transparent; color:#5b34b8; }
+.view-toggle.btn-export:hover { background:#e4d6fb; color:#4d2ba3; }
+/* Nút quét mã trên header và trong bảng là CÙNG một việc: cho cùng một kiểu. */
+.view-toggle.qscan-open {
+  border-color:#6d45d4; background:#6d45d4;
+  box-shadow:0 6px 14px -10px #4b2aa8;
+}
+.view-toggle.qscan-open:hover { background:#5c34bd; transform:none; box-shadow:0 8px 16px -10px #4b2aa8; }
+
+/* Thanh cuộn của sơ đồ kệ: trước đây hiện một viên tròn tím nhỏ bên phải trông như
+   một nút lạ. Nay chỉ hiện khi rê chuột vào vùng sơ đồ, vẫn kéo được như thường. */
+.pk-map { scrollbar-color:transparent transparent; }
+.pk-map:hover { scrollbar-color:#dccbf2 transparent; }
+.pk-map::-webkit-scrollbar-thumb { background:transparent; }
+.pk-map:hover::-webkit-scrollbar-thumb { background:#dccbf2; }
+
+/* Điện thoại: ô kệ quá nhỏ, chữ % đè lên số thứ tự ô — thay bằng thanh đầy mảnh ở đáy ô. */
+.wp-slot-gauge { display:none; }
+@media (max-width:700px) {
+  .pk-map .wp-slot .wp-cap { display:none; }
+  .pk-map .wp-slot .wp-slot-gauge {
+    display:block;
+    position:absolute;
+    left:2px; right:2px; bottom:1.5px;
+    height:2.5px;
+    border-radius:999px;
+    background:#ffffff5c;
+    overflow:hidden;
+    pointer-events:none;
+  }
+  .pk-map .wp-slot .wp-slot-gauge:after {
+    content:'';
+    position:absolute;
+    inset:0 auto 0 0;
+    width:calc(var(--pct) * 1%);
+    border-radius:999px;
+    background:#fff;
+  }
+  .pk-map .wp-slot[data-pick=true] .wp-slot-gauge { background:#8a5a0033; }
+  .pk-map .wp-slot[data-pick=true] .wp-slot-gauge:after { background:#8a5a00; }
+  .pk-map .wp-slot[data-full=true] .wp-slot-gauge:after { background:#5b3f92; }
+}
+
+/* Điện thoại: hàng trên cho xuống dòng thay vì cắt chữ "còn … ô xếp được". */
+@media (max-width:700px) {
+  .pk-top-right { flex-wrap:wrap; row-gap:6px; }
+  .pk-top-right .btn.pk-scan, .pk-top-right .btn.pk-again { height:34px; padding:0 12px; }
+  .pk-free { margin-left:auto; }
+  .place-foot-btns .btn { height:38px; }
+  .place-foot-btns .btn.btn-ghost { flex:0 0 auto; }
+  /* Danh sách PO và sơ đồ kệ xếp dọc: trước đây vẫn ép hai cột (350px + phần còn lại)
+     nên trên điện thoại sơ đồ chỉ còn một dải hẹp và mép phải hộp bị cắt.
+     Mỗi khối cao theo nội dung (min-content) để khối trên không đè lên khối dưới. */
+  .pk-body { grid-template-columns:minmax(0,1fr); grid-auto-rows:min-content; overflow:auto; }
+  .pk-side { min-height:auto; border-right:0; border-bottom:1px solid var(--line); overflow:visible; }
+  .pk-map { min-height:auto; overflow:visible; }
+  /* Hộp quét mã: nút gọn, dồn về phải như trên máy tính — không kéo nút chính thành
+     một thanh dài hết khổ màn hình. Ô X to hơn một chút cho dễ bấm. */
+  .group-modal .group-head .btn-icon,
+  .place-modal.is-wide > .group-head .btn-icon { width:26px; height:26px; }
+  .qscan .group-foot-right { justify-content:flex-end; }
+  .qscan .group-foot-right .btn { flex:0 0 auto; height:36px; }
+  .qscan .group-foot-right .btn.qscan-redo { flex:0 0 36px; width:36px; }
+  .qscan-manual input, .qscan-manual .btn { height:36px; }
+}
+
+/* ============================================================
+   Lượt sửa theo phản hồi: nút quét mất chữ khi rê chuột, ô X lệch khỏi dòng
+   tiêu đề, thanh lên kệ bị cắt, danh sách PO và nút chuyển trang bị cắt.
+   ============================================================ */
+
+/* Nút quét mã nền tím đậm, nhưng chữ lại ăn theo kiểu nút lọc (chữ tím đậm)
+   nên rê chuột vào là chữ lẫn vào nền. Ép chữ trắng ở mọi trạng thái. */
+.view-toggle.qscan-open:hover { color:#fff; }
+.view-toggle.qscan-open:hover svg { color:#fff; }
+.table-head .qscan-inline:hover { background:#5c34bd; color:#fff; }
+.table-head .qscan-inline:hover svg { color:#fff; }
+
+/* Ô X: canh đúng dòng tiêu đề. Trước đây canh giữa cả khối đầu hộp — khối có
+   nhãn "BƯỚC 1/2" và dòng chú thích nên ô X bị trôi lên trên tiêu đề. */
+.qscan .group-head .btn-icon { align-self:flex-start; margin-top:0; }
+.place-modal.is-wide > .group-head .btn-icon { align-self:flex-start; margin-top:25px; }
+
+/* Nút "Cập nhật tồn kho" nay đứng trong dãy nút bên phải: cho cùng chiều cao với
+   các nút cạnh nó để hàng nút thẳng và đều. */
+.table-head-right .stock-open { height:30px; border-radius:9px; padding:0 12px; }
+
+/* Thanh thao tác khi đã tick PO: trước đây căn giữa bằng transform, nhưng hiệu ứng
+   hiện hình (pop-in) ghi đè đúng thuộc tính transform đó → thanh bị đẩy sang phải,
+   trên điện thoại tràn ra ngoài và bị cắt một nửa. Nay căn giữa bằng lề tự động. */
+.shelf-bar {
+  left:0;
+  right:0;
+  margin-inline:auto;
+  width:max-content;
+  max-width:calc(100% - 24px);
+  transform:none;
+}
+
+@media (max-width:700px) {
+  /* --- Thanh lên kệ: gọn lại để nằm trọn một hàng trong màn hình --- */
+  .shelf-bar {
+    bottom:52px;
+    max-width:calc(100% - 16px);
+    flex-wrap:wrap;
+    justify-content:center;
+    gap:6px;
+    padding:7px 9px;
+    border-radius:14px;
+  }
+  .shelf-bar-count { font-size:11.5px; }
+  .shelf-bar .shelf-btn { height:30px; padding:0 9px; font-size:11.5px; }
+
+  /* --- Danh sách PO: bớt cột mô tả mã (đã có trong chi tiết PO) và thu bề rộng
+         các cột còn lại để nhìn đủ ngay trên màn hình, không phải kéo ngang. --- */
+  .po-list-card .po-table .col-type { display:none; }
+  .po-list-card .table-scroll.force-all .po-table .col-type { display:table-cell; }
+  .po-list-card .po-table { font-size:11px; }
+  .po-list-card .po-table .col-check { width:24px; padding-left:7px!important; padding-right:2px!important; }
+  .po-list-card .po-table .col-po { width:112px; }
+  .po-list-card .po-table .col-item { width:98px; }
+  .po-list-card .po-table .col-status { width:64px; }
+  .po-list-card .po-table .col-qty { width:66px; }
+  .po-list-card .po-table thead th { padding:8px 6px; font-size:10.5px; }
+  .po-list-card .po-table td { padding:6px 6px; }
+  .po-list-card .po-table .badge { min-width:48px; padding:4px 4px 0; font-size:9.5px; }
+  /* Số PO là thứ cần đọc nhất: cho số ID xuống dòng dưới thay vì chiếm chỗ làm
+     số PO bị cắt còn "PO5GI26…". */
+  .po-list-card .cell-po .po-head { flex-wrap:wrap; row-gap:0; }
+  .po-list-card .cell-po .po-id { font-size:9px; }
+  .po-list-card .qty-cell { font-size:10.5px; }
+  .po-list-card .qty-unit { font-size:8.5px; }
+
+  /* --- Bảng cao vừa phần màn hình còn lại để hàng chuyển trang luôn thấy được.
+         Trước đây bảng chiếm 62% màn hình rồi "nuốt" thao tác cuộn, nên không
+         kéo xuống tới hàng chuyển trang được. --- */
+  .po-list-card .table-scroll {
+    max-height:calc(100vh - 330px);
+    max-height:min(62vh, calc(100dvh - 330px));
+    overscroll-behavior-y:auto;
+  }
+
+  /* --- Hàng cuối bảng: chữ và nút nhỏ lại, dồn về một hàng --- */
+  .po-list-card .table-foot { padding:6px 10px 7px; gap:4px 8px; font-size:11px; }
+  .po-list-card .foot-info { flex:1 1 100%; font-size:10.5px; }
+  .po-list-card .foot-right {
+    margin-left:0;
+    width:100%;
+    justify-content:space-between;
+    gap:4px;
+    flex-wrap:nowrap;
+  }
+  .po-list-card .foot-right .mini-select { height:26px; padding:0 4px; font-size:10.5px; }
+  .po-list-card .foot-right .page-btn { height:26px; padding:0 6px; }
+  .po-list-card .foot-right .page-index { padding:3px 6px; font-size:10.5px; }
+
+  /* Nút tồn kho trong bảng "Tùy chọn": cho đầy một ô như các nút khác. */
+  .table-head[data-opts="true"] .table-head-right > .stock-open {
+    width:100%;
+    height:34px;
+    justify-content:center;
+  }
+
+  /* Ô X trên điện thoại: cỡ 26 nên dịch khác một chút mới đúng dòng tiêu đề. */
+  .qscan .group-head .btn-icon { margin-top:-3px; }
+  .place-modal.is-wide > .group-head .btn-icon { margin-top:23px; }
 }

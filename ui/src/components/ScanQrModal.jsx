@@ -7,9 +7,55 @@ import { parseLoc } from '../lib/qr.js';
 import { useI18n } from '../lib/i18n.jsx';
 
 /** Khung hình gửi cho bộ giải mã: đủ nét để đọc ô nhỏ mà vẫn giải mã nhanh. */
-const MAX_SIDE = 640;
+const MAX_SIDE = 720;
 /** Giãn cách giữa hai lần thử giải mã — 8 lần/giây là đủ, không nóng máy. */
 const TICK_MS = 120;
+/** Nới vùng đọc rộng hơn khung ngắm một chút để mã hơi lệch vẫn đọc được. */
+const CROP_PAD = 0.1;
+/** Các mức vùng đọc, thử lần lượt: hẹp giữa khung → đúng khung → rộng hơn → cả khung.
+    Mã nhỏ trên tờ chưa cắt ăn ngay ở mức hẹp; tem cầm sát (mã to hơn khung) ăn ở mức rộng. */
+const ZOOMS = [0.62, 1, 1.35, 0];
+
+/**
+ * Vùng ảnh đem đi giải mã = đúng phần nằm trong khung ngắm vuông trên màn hình.
+ *
+ * Trước đây giải mã CẢ khung camera: khi tờ A4 chưa cắt có 6–9 mã cùng lọt vào,
+ * bộ đọc vừa chậm vừa có thể đọc nhầm mã bên cạnh. Nay chỉ đọc phần trong khung,
+ * nên mã được nhiều điểm ảnh hơn (nét hơn) và không lẫn mã khác.
+ */
+const decodeArea = (video, zoom = 1) => {
+  const full = { sx: 0, sy: 0, sw: video.videoWidth, sh: video.videoHeight };
+  const cam = video.parentElement;
+  const frame = cam?.querySelector('.qscan-frame');
+  if (!cam || !frame || zoom === 0) return full;
+  const camBox = cam.getBoundingClientRect();
+  const box = frame.getBoundingClientRect();
+  if (!camBox.width || !box.width) return full;
+  /* Video được cắt đầy khung (object-fit:cover) nên phải quy đổi toạ độ màn hình
+     sang toạ độ thật của khung hình camera. */
+  const cover = Math.max(camBox.width / video.videoWidth, camBox.height / video.videoHeight);
+  const offX = (camBox.width - video.videoWidth * cover) / 2;
+  const offY = (camBox.height - video.videoHeight * cover) / 2;
+  const pad = box.width * CROP_PAD;
+  let sx = (box.left - camBox.left - pad - offX) / cover;
+  let sy = (box.top - camBox.top - pad - offY) / cover;
+  let sw = (box.width + pad * 2) / cover;
+  let sh = (box.height + pad * 2) / cover;
+  /* Lượt phóng to: thu vùng đọc về giữa khung. Khi tờ A4 chưa cắt, các mã bên cạnh
+     bị cắt dở vẫn lọt vào rìa khung và làm bộ đọc bắt nhầm góc mã → đọc mãi không ra.
+     Thu hẹp lại thì chỉ còn mã đang ngắm. */
+  if (zoom < 1) {
+    sx += (sw * (1 - zoom)) / 2;
+    sy += (sh * (1 - zoom)) / 2;
+    sw *= zoom;
+    sh *= zoom;
+  }
+  sx = Math.max(0, Math.min(sx, video.videoWidth - 2));
+  sy = Math.max(0, Math.min(sy, video.videoHeight - 2));
+  sw = Math.max(2, Math.min(sw, video.videoWidth - sx));
+  sh = Math.max(2, Math.min(sh, video.videoHeight - sy));
+  return { sx, sy, sw, sh };
+};
 
 /**
  * Quét mã QR dán trên ô kệ rồi trả về danh sách ô.
@@ -33,6 +79,8 @@ export default function ScanQrModal({ onClose, onPick }) {
   const busyRef = useRef(false);
   /** Giữ vòng quét để gọi lại từ chỗ khác (mã lạ thì phải bật máy ảnh chạy tiếp). */
   const tickRef = useRef(null);
+  /** Đếm lượt quét để đổi mức vùng đọc (hẹp → rộng), tránh mã bên cạnh trên tờ chưa cắt. */
+  const tickCount = useRef(0);
 
   const [phase, setPhase] = useState('starting'); // starting | live | blocked | found
   const [hint, setHint] = useState('');
@@ -82,13 +130,15 @@ export default function ScanQrModal({ onClose, onPick }) {
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (video && canvas && video.readyState >= 2 && video.videoWidth) {
-      const scale = Math.min(1, MAX_SIDE / Math.max(video.videoWidth, video.videoHeight));
-      const w = Math.round(video.videoWidth * scale);
-      const h = Math.round(video.videoHeight * scale);
+      const area = decodeArea(video, ZOOMS[tickCount.current % ZOOMS.length]);
+      tickCount.current += 1;
+      const scale = Math.min(1, MAX_SIDE / Math.max(area.sw, area.sh));
+      const w = Math.max(2, Math.round(area.sw * scale));
+      const h = Math.max(2, Math.round(area.sh * scale));
       canvas.width = w;
       canvas.height = h;
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(video, 0, 0, w, h);
+      ctx.drawImage(video, area.sx, area.sy, area.sw, area.sh, 0, 0, w, h);
       const pixels = ctx.getImageData(0, 0, w, h);
       const hit = jsQR(pixels.data, w, h, { inversionAttempts: 'dontInvert' });
       const loc = hit ? parseLoc(hit.data) : '';
@@ -117,7 +167,7 @@ export default function ScanQrModal({ onClose, onPick }) {
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
         audio: false,
       });
       if (stopRef.current) {
@@ -334,7 +384,7 @@ export default function ScanQrModal({ onClose, onPick }) {
               </>
             ) : (
               <>
-                <button type="button" className="btn btn-ghost" onClick={onClose}>{t('scan.close')}</button>
+                <button type="button" className="btn btn-ghost qscan-close" onClick={onClose}>{t('scan.close')}</button>
                 {/* Trang http thì "thử lại" cũng không mở được máy ảnh, nên chỉ mời nhập tay. */}
                 {phase === 'blocked' && !insecure && (
                   <button type="button" className="btn btn-primary" onClick={startCamera}>

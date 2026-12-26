@@ -68,14 +68,16 @@ export default function App() {
     return () => { active = false; };
   }, [applyUserLang]);
 
-  const logout = async () => {
+  /* Giữ nguyên hàm này giữa các lần vẽ lại: danh sách PO coi nó là một điều kiện tải dữ liệu,
+     mỗi lần đổi ngôn ngữ mà hàm được tạo mới thì bảng PO lại tải lại từ đầu. */
+  const logout = useCallback(async () => {
     try {
       await api.logout();
     } finally {
       setSession(null);
       setStatus('guest');
     }
-  };
+  }, []);
 
   /* Sau khi đổi mật khẩu: đọc lại phiên để cờ mustChange tắt, rồi mới vào ứng dụng. */
   const reloadSession = useCallback(() => {
