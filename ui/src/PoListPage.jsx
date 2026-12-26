@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { api } from './api.js';
 import { shelfKeyOf } from './lib/shelf.js';
-import { parseLoc } from './lib/qr.js';
 import { WAREHOUSES, warehouseOfLoc } from './lib/warehouse.js';
 import { useI18n } from './lib/i18n.jsx';
 import useAutoRefresh from './lib/useAutoRefresh.js';
@@ -22,7 +21,13 @@ import ScanQrModal from './components/ScanQrModal.jsx';
 import StockUpdateModal from './components/StockUpdateModal.jsx';
 import IssuePage from './components/IssuePage.jsx';
 
-export default function PoListPage({ user, mode, onModeChange, onLogout }) {
+export default function PoListPage({
+  user,
+  mode,
+  onModeChange,
+  onLogout,
+  initialScanLoc = '',
+}) {
   const { t, setPrimaryLang } = useI18n();
   const [groups, setGroups] = useState([]);
   /* Cấu hình nhóm mã + dãy kệ dùng chung một hộp thoại: settings = null | 'groups' | 'racks' */
@@ -131,16 +136,37 @@ export default function PoListPage({ user, mode, onModeChange, onLogout }) {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  /* Quét tem bằng camera điện thoại: đường dẫn in trên tem có `?o=<mã ô>`, mở app là
-     chọn sẵn ô đó để xếp hàng — khỏi phải bấm nút quét rồi quét lại lần nữa. */
+  /* Quét tem bằng camera điện thoại (ngoài app): đường dẫn trên tem có `?o=<mã ô>`.
+     App đọc sẵn mã đó rồi truyền vào đây, việc còn lại là kiểm tra ô có thật trong sơ đồ
+     không, chọn làm ô đích và mở thẳng danh sách PO — nếu không mở danh sách thì người quét
+     chỉ thấy trang tổng quan và tưởng quét không ăn. */
   useEffect(() => {
-    const loc = parseLoc(window.location.search);
-    if (!loc) return;
-    window.history.replaceState(null, '', window.location.pathname);
-    api.locInfo(loc)
-      .then((info) => setTargetLocs(info ? [info] : []))
-      .catch(() => null);
-  }, []);
+    if (!initialScanLoc) return undefined;
+    let alive = true;
+    api.locInfo(initialScanLoc)
+      .then((info) => {
+        if (!alive) return;
+        /* Mở danh sách PO trước cả khi biết ô có thật hay không: mã sai thì người quét vẫn
+           thấy thông báo ngay trên danh sách, không phải ngồi ở trang tổng quan đoán mò. */
+        setView('list');
+        /* Ô có mã đúng dạng nhưng không nằm trong sơ đồ: máy chủ vẫn trả về, chỉ thiếu dãy. */
+        if (!info?.loc || !info.rack) {
+          setNotice(t('scan.deepBad', { loc: initialScanLoc }));
+          return;
+        }
+        setTargetLocs([info]);
+        setNotice(t('scan.deepOk', { loc: info.loc }));
+      })
+      .catch(() => {
+        if (!alive) return;
+        setView('list');
+        setNotice(t('scan.deepBad', { loc: initialScanLoc }));
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialScanLoc]);
 
   // Số phiếu phát liệu chưa duyệt: hiện trên tab, làm mới mỗi phút.
   useEffect(() => {
@@ -521,6 +547,7 @@ export default function PoListPage({ user, mode, onModeChange, onLogout }) {
             onClearKeyword={clearKeyword}
             onNcc={changeNcc}
             onOpenStock={() => setStockOpen(true)}
+            onScan={() => setScanOpen(true)}
             onToggleAll={() => setForceAll((value) => !value)}
             onSort={sort}
             onRow={setDetail}

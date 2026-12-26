@@ -8,6 +8,7 @@ import {
 
 import { api } from '../api.js';
 import { useI18n } from '../lib/i18n.jsx';
+import { useGuest } from '../lib/guest.jsx';
 import useAutoRefresh from '../lib/useAutoRefresh.js';
 import { formatCompact, formatDate, formatMoney, formatNumber, formatPercent, formatUsd } from '../lib/format.js';
 import InboundBoardModal from './InboundBoardModal.jsx';
@@ -970,6 +971,7 @@ function useModalDrag() {
  */
 function KpiDetailPanel({ kind, onClose }) {
   const { t, lang } = useI18n();
+  const guest = useGuest();
   const drag = useModalDrag();
   const [query, setQuery] = useState('');
   const [term, setTerm] = useState('');
@@ -1046,7 +1048,8 @@ function KpiDetailPanel({ kind, onClose }) {
     });
     link.click();
   };
-  const canExport = kind === 'stock' || kind === 'early';
+  /* Khách chỉ xem: máy chủ đã chặn tải file, nên ẩn luôn nút cho khỏi bấm rồi báo lỗi. */
+  const canExport = !guest && (kind === 'stock' || kind === 'early');
 
   /* Nội dung ô có phân tách màu: tiền đậm, số PO tím, % lỗi và số ngày là "nhãn" màu
      để liếc qua là thấy lô nào đáng chú ý. */
@@ -1398,6 +1401,7 @@ function DateField({
  */
 function FailKpiPanel({ onClose }) {
   const { t, lang } = useI18n();
+  const guest = useGuest();
   const [query, setQuery] = useState('');
   /* Lọc theo khoảng ngày của lô (ngày tồn). Để trống một đầu nghĩa là không giới hạn đầu đó. */
   const [range, setRange] = useState({ from: '', to: '' });
@@ -1702,15 +1706,18 @@ function FailKpiPanel({ onClose }) {
                 </button>
               )}
             </div>
-            <button
-              type="button"
-              className="db-fail-export"
-              onClick={exportExcel}
-              title={t('db.fail.exportTitle')}
-            >
-              <FileSpreadsheet size={13} />
-              <span>{t('table.export')}</span>
-            </button>
+            {/* Khách chỉ xem: không có nút tải Excel. */}
+            {!guest && (
+              <button
+                type="button"
+                className="db-fail-export"
+                onClick={exportExcel}
+                title={t('db.fail.exportTitle')}
+              >
+                <FileSpreadsheet size={13} />
+                <span>{t('table.export')}</span>
+              </button>
+            )}
           </div>
           <div className="db-fail-detail-body">
             <table className="db-table db-kpi-table db-fail-table">

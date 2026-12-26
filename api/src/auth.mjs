@@ -3,6 +3,7 @@ import { Router } from 'express';
 
 import { config, useDatabase } from './config.mjs';
 import { currentDataMode } from './data-mode.mjs';
+import { guestAllowed } from './net.mjs';
 import { checkStoredPassword, getUserLang } from './user-store.mjs';
 import { authenticate, getLang, sessionUser, usersReady } from './users.mjs';
 
@@ -206,6 +207,18 @@ export const requireAuth = async (req, res, next) => {
       return;
     }
     req.user = user;
+    /* Cookie khách mang ra ngoài mạng nội bộ (chép cookie, mở bằng tên miền Internet)
+       thì không dùng được: chặn ngay ở đây, không chỉ chặn lúc đăng nhập. */
+    if (user.role === 'guest' && !guestAllowed(req)) {
+      res.clearCookie(COOKIE_NAME, { path: '/' });
+      res.status(403).json({
+        error: {
+          code: 'GUEST_LAN_ONLY',
+          message: 'Tài khoản khách chỉ dùng được trong mạng nội bộ công ty',
+        },
+      });
+      return;
+    }
     next();
   } catch (error) {
     next(error);
@@ -277,6 +290,15 @@ authRouter.post('/login', async (req, res, next) => {
   if (config.guest.enabled
     && username === config.guest.username
     && equalString(password, config.guest.password)) {
+    if (!guestAllowed(req)) {
+      res.status(403).json({
+        error: {
+          code: 'GUEST_LAN_ONLY',
+          message: 'Tài khoản khách chỉ dùng được trong mạng nội bộ công ty',
+        },
+      });
+      return;
+    }
     loginAttempts.delete(key);
     const token = sign({ u: username, r: 'guest', g: 1, exp: now + MAX_AGE_SECONDS * 1000 });
     res.cookie(COOKIE_NAME, token, {
@@ -393,15 +415,25 @@ authRouter.get('/me', requireAuth, async (req, res, next) => {
 });
 
 /** Trang login hỏi xem có bật tài khoản khách không (không trả tài khoản/mật khẩu).
-    Tắt bằng GUEST_ENABLED=false. */
+    Tắt bằng GUEST_ENABLED=false. Ngoài mạng nội bộ thì cũng trả "không có" để trang
+    login ẩn nút khách (GUEST_LAN_ONLY). */
 authRouter.get('/guest', (req, res) => {
-  res.json({ enabled: config.guest.enabled });
+  res.json({ enabled: guestAllowed(req) });
 });
 
 /** Đăng nhập khách một chạm: server tự cấp phiên, trình duyệt không cần biết mật khẩu. */
 authRouter.post('/guest-login', (req, res) => {
   if (!config.guest.enabled) {
     res.status(403).json({ error: { code: 'GUEST_DISABLED', message: 'Tài khoản khách đang tắt' } });
+    return;
+  }
+  if (!guestAllowed(req)) {
+    res.status(403).json({
+      error: {
+        code: 'GUEST_LAN_ONLY',
+        message: 'Tài khoản khách chỉ dùng được trong mạng nội bộ công ty',
+      },
+    });
     return;
   }
   /* Endpoint này không cần mật khẩu nên cũng phải có giới hạn, nếu không một máy

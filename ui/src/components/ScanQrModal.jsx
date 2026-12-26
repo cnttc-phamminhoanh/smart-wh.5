@@ -7,22 +7,66 @@ import { parseLoc } from '../lib/qr.js';
 import { useI18n } from '../lib/i18n.jsx';
 
 /** Khung hình gửi cho bộ giải mã: đủ nét để đọc ô nhỏ mà vẫn giải mã nhanh. */
-const MAX_SIDE = 640;
+const MAX_SIDE = 720;
 /** Giãn cách giữa hai lần thử giải mã — 8 lần/giây là đủ, không nóng máy. */
 const TICK_MS = 120;
+/** Nới vùng đọc rộng hơn khung ngắm một chút để mã hơi lệch vẫn đọc được. */
+const CROP_PAD = 0.1;
+/** Các mức vùng đọc, thử lần lượt: hẹp giữa khung → đúng khung → rộng hơn → cả khung.
+    Mã nhỏ trên tờ chưa cắt ăn ngay ở mức hẹp; tem cầm sát (mã to hơn khung) ăn ở mức rộng. */
+const ZOOMS = [0.62, 1, 1.35, 0];
+
+/**
+ * Vùng ảnh đem đi giải mã = đúng phần nằm trong khung ngắm vuông trên màn hình.
+ *
+ * Trước đây giải mã CẢ khung camera: khi tờ A4 chưa cắt có 6–9 mã cùng lọt vào,
+ * bộ đọc vừa chậm vừa có thể đọc nhầm mã bên cạnh. Nay chỉ đọc phần trong khung,
+ * nên mã được nhiều điểm ảnh hơn (nét hơn) và không lẫn mã khác.
+ */
+const decodeArea = (video, zoom = 1) => {
+  const full = { sx: 0, sy: 0, sw: video.videoWidth, sh: video.videoHeight };
+  const cam = video.parentElement;
+  const frame = cam?.querySelector('.qscan-frame');
+  if (!cam || !frame || zoom === 0) return full;
+  const camBox = cam.getBoundingClientRect();
+  const box = frame.getBoundingClientRect();
+  if (!camBox.width || !box.width) return full;
+  /* Video được cắt đầy khung (object-fit:cover) nên phải quy đổi toạ độ màn hình
+     sang toạ độ thật của khung hình camera. */
+  const cover = Math.max(camBox.width / video.videoWidth, camBox.height / video.videoHeight);
+  const offX = (camBox.width - video.videoWidth * cover) / 2;
+  const offY = (camBox.height - video.videoHeight * cover) / 2;
+  const pad = box.width * CROP_PAD;
+  let sx = (box.left - camBox.left - pad - offX) / cover;
+  let sy = (box.top - camBox.top - pad - offY) / cover;
+  let sw = (box.width + pad * 2) / cover;
+  let sh = (box.height + pad * 2) / cover;
+  /* Lượt phóng to: thu vùng đọc về giữa khung. Khi tờ A4 chưa cắt, các mã bên cạnh
+     bị cắt dở vẫn lọt vào rìa khung và làm bộ đọc bắt nhầm góc mã → đọc mãi không ra.
+     Thu hẹp lại thì chỉ còn mã đang ngắm. */
+  if (zoom < 1) {
+    sx += (sw * (1 - zoom)) / 2;
+    sy += (sh * (1 - zoom)) / 2;
+    sw *= zoom;
+    sh *= zoom;
+  }
+  sx = Math.max(0, Math.min(sx, video.videoWidth - 2));
+  sy = Math.max(0, Math.min(sy, video.videoHeight - 2));
+  sw = Math.max(2, Math.min(sw, video.videoWidth - sx));
+  sh = Math.max(2, Math.min(sh, video.videoHeight - sy));
+  return { sx, sy, sw, sh };
+};
 
 /**
  * Quét mã QR dán trên ô kệ rồi trả về danh sách ô.
  *
- * Quét được NHIỀU ô trong một lần: mỗi mã đọc xong bấm "Thêm ô, quét tiếp" là ô đó
- * vào danh sách và máy ảnh bật lại ngay, quét tiếp ô thứ hai, thứ ba… Hàng nhiều
- * thì chia một PO ra 2–3 ô, khỏi phải mở lại hộp quét từ đầu cho từng ô.
+ * Quét được NHIỀU ô trong một lần: mỗi mã đọc xong bấm "Thêm ô, quét tiếp" là ô đó vào
+ * danh sách và máy ảnh bật lại ngay, quét tiếp ô thứ hai, thứ ba… Hàng nhiều thì chia một
+ * PO ra 2–3 ô, khỏi phải mở lại hộp quét từ đầu cho từng ô.
  *
- * Đọc được cả hai kiểu mã đã in: đường dẫn `…/?o=GIF3-A1-1-1` (camera điện thoại mở được)
- * và chữ `SWH:GIF3-A1-1-1` (bản in cũ).
- *
- * Trình duyệt chỉ cho dùng máy ảnh khi trang chạy HTTPS hoặc localhost; chạy http trong
- * mạng nội bộ thì máy ảnh bị chặn, khi đó vẫn chụp ảnh hoặc nhập tay mã ô để dùng tiếp.
+ * Đọc được cả hai kiểu mã đã in: đường dẫn `…/?o=GIF3-A1-1-1` và chữ `SWH:GIF3-A1-1-1`.
+ * Chỉ dùng máy ảnh trực tiếp (không còn đường "chụp ảnh"): app đã chạy https nên trình
+ * duyệt cho mở camera. Trang chạy http trong mạng nội bộ thì vẫn còn ô nhập tay.
  */
 export default function ScanQrModal({ onClose, onPick }) {
   const { t } = useI18n();
@@ -33,16 +77,18 @@ export default function ScanQrModal({ onClose, onPick }) {
   const stopRef = useRef(false);
   /** Đang bận kiểm tra / đã ra kết quả thì thôi không giải mã nữa. */
   const busyRef = useRef(false);
+  /** Giữ vòng quét để gọi lại từ chỗ khác (mã lạ thì phải bật máy ảnh chạy tiếp). */
+  const tickRef = useRef(null);
+  /** Đếm lượt quét để đổi mức vùng đọc (hẹp → rộng), tránh mã bên cạnh trên tờ chưa cắt. */
+  const tickCount = useRef(0);
 
   const [phase, setPhase] = useState('starting'); // starting | live | blocked | found
   const [hint, setHint] = useState('');
   const [info, setInfo] = useState(null);
   const [manual, setManual] = useState('');
   const [checking, setChecking] = useState(false);
-  const [photoBusy, setPhotoBusy] = useState(false);
   /** Các ô đã chốt trong lần quét này, giữ đúng thứ tự quét. */
   const [queue, setQueue] = useState([]);
-  const fileRef = useRef(null);
   /** Trang chạy http (mạng nội bộ) thì không xin được máy ảnh trực tiếp. */
   const insecure = typeof window !== 'undefined' && !window.isSecureContext;
 
@@ -63,63 +109,20 @@ export default function ScanQrModal({ onClose, onPick }) {
       setPhase('found');
     } catch (err) {
       setInfo(null);
-      /* Trang http thì quay lại đúng màn "chụp ảnh", không bật lại khung camera rỗng. */
       setPhase(insecure ? 'blocked' : 'live');
       setHint(err?.status === 400 ? t('scan.unknown') : (err?.message || t('scan.unknown')));
       busyRef.current = false;
+      /* Quét trúng mã không phải ô kệ (mã thùng hàng, mã lô…): phải bật máy ảnh chạy tiếp,
+         không thì khung hình đứng im và người dùng tưởng app treo. */
+      if (!insecure && streamRef.current) {
+        videoRef.current?.play?.().catch(() => {});
+        rafRef.current = window.setTimeout(() => tickRef.current?.(), 500);
+      }
       window.setTimeout(() => { setHint(''); }, 2600);
     } finally {
       setChecking(false);
     }
   }, [insecure, t]);
-
-  /**
-   * Đọc mã QR từ một tấm ảnh chụp.
-   *
-   * Vì sao cần đường này: Chrome/Safari chỉ cho trang https (hoặc localhost) mở máy ảnh,
-   * còn app chạy http trong mạng nội bộ. Nhưng ô chọn ảnh thì luôn dùng được — bấm là mở
-   * camera điện thoại, chụp xong app tự giải mã ngay trên máy, không gửi ảnh đi đâu.
-   */
-  const readPhoto = useCallback((event) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    setPhotoBusy(true);
-    setHint('');
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
-      const w = Math.max(1, Math.round(img.naturalWidth * scale));
-      const h = Math.max(1, Math.round(img.naturalHeight * scale));
-      const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(img, 0, 0, w, h);
-      const pixels = ctx.getImageData(0, 0, w, h);
-      /* Ảnh chụp tay có thể ngược sáng nên thử cả mã đảo màu. */
-      const hit = jsQR(pixels.data, w, h, { inversionAttempts: 'attemptBoth' });
-      URL.revokeObjectURL(url);
-      setPhotoBusy(false);
-      if (!hit) {
-        setHint(t('scan.noCode'));
-        return;
-      }
-      const loc = parseLoc(hit.data);
-      if (!loc) {
-        setHint(t('scan.unknown'));
-        return;
-      }
-      check(loc);
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      setPhotoBusy(false);
-      setHint(t('scan.noCode'));
-    };
-    img.src = url;
-  }, [check, t]);
 
   /** Một vòng: chụp khung hình hiện tại rồi thử giải mã. */
   const tick = useCallback(async () => {
@@ -127,13 +130,15 @@ export default function ScanQrModal({ onClose, onPick }) {
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (video && canvas && video.readyState >= 2 && video.videoWidth) {
-      const scale = Math.min(1, MAX_SIDE / Math.max(video.videoWidth, video.videoHeight));
-      const w = Math.round(video.videoWidth * scale);
-      const h = Math.round(video.videoHeight * scale);
+      const area = decodeArea(video, ZOOMS[tickCount.current % ZOOMS.length]);
+      tickCount.current += 1;
+      const scale = Math.min(1, MAX_SIDE / Math.max(area.sw, area.sh));
+      const w = Math.max(2, Math.round(area.sw * scale));
+      const h = Math.max(2, Math.round(area.sh * scale));
       canvas.width = w;
       canvas.height = h;
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(video, 0, 0, w, h);
+      ctx.drawImage(video, area.sx, area.sy, area.sw, area.sh, 0, 0, w, h);
       const pixels = ctx.getImageData(0, 0, w, h);
       const hit = jsQR(pixels.data, w, h, { inversionAttempts: 'dontInvert' });
       const loc = hit ? parseLoc(hit.data) : '';
@@ -157,13 +162,12 @@ export default function ScanQrModal({ onClose, onPick }) {
     setPhase('starting');
     setHint('');
     if (!window.isSecureContext) {
-      /* Khối vàng ở trên đã giải thích lý do, không lặp lại ở chân hộp. */
       setPhase('blocked');
       return;
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
         audio: false,
       });
       if (stopRef.current) {
@@ -171,19 +175,28 @@ export default function ScanQrModal({ onClose, onPick }) {
         return;
       }
       streamRef.current = stream;
-      const video = videoRef.current;
-      if (video) {
-        video.srcObject = stream;
-        await video.play().catch(() => {});
-      }
       setPhase('live');
       busyRef.current = false;
       rafRef.current = window.setTimeout(tick, 300);
     } catch {
       setPhase('blocked');
-      setHint(t('scan.denied'));
     }
-  }, [t, tick]);
+  }, [tick]);
+
+  /* Gắn luồng camera vào thẻ video sau khi thẻ đã có trong DOM: lúc mở lại từ trạng thái
+     "không mở được máy ảnh", thẻ video chỉ được dựng sau khi đổi phase. */
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !streamRef.current) return;
+    if (video.srcObject !== streamRef.current) {
+      video.srcObject = streamRef.current;
+      video.play().catch(() => {});
+    }
+  }, [phase]);
+
+  useEffect(() => {
+    tickRef.current = tick;
+  }, [tick]);
 
   useEffect(() => {
     startCamera();
@@ -260,81 +273,66 @@ export default function ScanQrModal({ onClose, onPick }) {
         <div className="group-head">
           <div>
             <h2>{t('scan.title')}</h2>
-            <p>{phase === 'blocked' && insecure ? t('scan.photoHint') : t('scan.hint')}</p>
+            {queue.length > 0 && <p className="qscan-head-sub">{t('scan.queued', { n: queue.length })}</p>}
           </div>
           <button type="button" className="btn-icon" onClick={onClose} aria-label={t('scan.close')} title={t('scan.close')}>
             <X size={16} />
           </button>
         </div>
 
-        {/* Danh sách ô đã chốt: hiện ngay dưới tiêu đề để lúc nào cũng biết đang có mấy ô. */}
-        {queue.length > 0 && (
-          <div className="qscan-queue">
-            <em>{t('scan.queued', { n: queue.length })}</em>
-            <div className="qscan-qchips">
-              {queue.map((item, index) => (
-                <span className="qscan-qchip" key={item.loc}>
-                  <b>{index + 1}</b>
-                  {item.loc}
-                  <button
-                    type="button"
-                    onClick={() => setQueue((current) => current.filter((one) => one.loc !== item.loc))}
-                    aria-label={t('scan.clear')}
-                    title={t('scan.clear')}
-                  >
-                    <X size={10} />
-                  </button>
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-
         <div className="qscan-body">
-          {/* Máy ảnh luôn nằm trong DOM để lúc mở lại không phải xin quyền lần nữa. */}
-          <div className="qscan-cam" data-on={phase === 'live' || phase === 'starting'}>
-            <video ref={videoRef} playsInline muted autoPlay />
-            <canvas ref={canvasRef} />
-            {(phase === 'live' || phase === 'starting') && <span className="qscan-frame" aria-hidden="true" />}
-            {phase === 'starting' && (
-              <span className="qscan-overlay"><Camera size={18} /> {t('scan.starting')}</span>
-            )}
-            {phase === 'blocked' && (
-              <span className="qscan-overlay"><AlertTriangle size={16} /> {hint || t('scan.denied')}</span>
-            )}
-            {checking && (
-              <span className="qscan-overlay is-soft">{t('scan.checking')}</span>
-            )}
-          </div>
-
-          {phase === 'blocked' && (
-            <div className="qscan-phone">
-              <strong>{insecure ? t('scan.phoneTitle') : t('scan.denied')}</strong>
-              {insecure && <p>{t('scan.phoneHint')}</p>}
-              <button
-                type="button"
-                className="qscan-shot"
-                onClick={() => fileRef.current?.click()}
-                disabled={photoBusy || checking}
-              >
-                <Camera size={16} /> {photoBusy ? t('scan.reading') : t('scan.capture')}
-              </button>
+          {/* Danh sách ô đã chốt: đặt ngay trên khung ngắm để lúc nào cũng biết đang có mấy ô. */}
+          {queue.length > 0 && (
+            <div className="qscan-queue">
+              <div className="qscan-qchips">
+                {queue.map((item, index) => (
+                  <span className="qscan-qchip" key={item.loc}>
+                    <b>{index + 1}</b>
+                    {item.loc}
+                    <button
+                      type="button"
+                      onClick={() => setQueue((current) => current.filter((one) => one.loc !== item.loc))}
+                      aria-label={t('scan.clear')}
+                      title={t('scan.clear')}
+                    >
+                      <X size={10} />
+                    </button>
+                  </span>
+                ))}
+              </div>
             </div>
           )}
 
-          {/* Ô chọn ảnh ẩn: trên điện thoại bấm vào sẽ mở thẳng camera để chụp mã QR. */}
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            className="qscan-file"
-            onChange={readPhoto}
-          />
+          {/* Máy ảnh chỉ giữ trong DOM khi dùng được: trang http nội bộ không xin được
+              camera nên bỏ hẳn khung đen, thay bằng một ô nhắc gọn. */}
+          {phase === 'blocked' ? (
+            <div className="qscan-off">
+              <AlertTriangle size={18} />
+              <div>
+                <strong>{insecure ? t('scan.insecure') : t('scan.denied')}</strong>
+                <p>{t('scan.offHint')}</p>
+              </div>
+            </div>
+          ) : (
+            <div className="qscan-cam" data-on={phase === 'live' || phase === 'starting'}>
+              <video ref={videoRef} playsInline muted autoPlay />
+              <canvas ref={canvasRef} />
+              {(phase === 'live' || phase === 'starting') && <span className="qscan-frame" aria-hidden="true" />}
+              {phase === 'starting' && (
+                <span className="qscan-overlay"><Camera size={16} /> {t('scan.starting')}</span>
+              )}
+              {checking && (
+                <span className="qscan-overlay is-soft">{t('scan.checking')}</span>
+              )}
+            </div>
+          )}
 
           {phase === 'found' && info && (
             <div className="qscan-result">
-              <span className={`qscan-loc wh-${info.wh.toLowerCase()}`}>{info.loc}</span>
+              <div className="qscan-result-head">
+                <span className={`qscan-loc wh-${info.wh.toLowerCase()}`}>{info.loc}</span>
+                <span className="qscan-result-wh">{info.wh}</span>
+              </div>
               <div className="qscan-meta">
                 <span><em>{t('scan.rack')}</em><b>{info.rack}</b></span>
                 <span><em>{t('scan.layer')}</em><b>{info.layer}</b></span>
@@ -347,16 +345,13 @@ export default function ScanQrModal({ onClose, onPick }) {
 
           {phase !== 'found' && (
             <form className="qscan-manual" onSubmit={submitManual}>
-              <label>
-                <span>{t('scan.manual')}</span>
-                <input
-                  value={manual}
-                  onChange={(event) => setManual(event.target.value)}
-                  placeholder="GIF3-A1-1-1"
-                  autoComplete="off"
-                  spellCheck="false"
-                />
-              </label>
+              <input
+                value={manual}
+                onChange={(event) => setManual(event.target.value)}
+                placeholder={t('scan.manual')}
+                autoComplete="off"
+                spellCheck="false"
+              />
               <button type="submit" className="btn btn-ghost" disabled={!manual.trim() || checking}>
                 {t('scan.check')}
               </button>
@@ -365,7 +360,7 @@ export default function ScanQrModal({ onClose, onPick }) {
         </div>
 
         <div className="group-foot">
-          {/* Lỗi / nhắc ngắn ở chân hộp: mã không có trong sơ đồ, ảnh không thấy mã… */}
+          {/* Lỗi / nhắc ngắn ở chân hộp: mã không có trong sơ đồ, mã đã chọn rồi… */}
           <span className="qscan-hint">{hint}</span>
           <div className="group-foot-right">
             {phase === 'found' ? (
@@ -389,8 +384,8 @@ export default function ScanQrModal({ onClose, onPick }) {
               </>
             ) : (
               <>
-                <button type="button" className="btn btn-ghost" onClick={onClose}>{t('scan.close')}</button>
-                {/* Trang http thì "thử lại" cũng không mở được máy ảnh, nên chỉ mời chụp ảnh. */}
+                <button type="button" className="btn btn-ghost qscan-close" onClick={onClose}>{t('scan.close')}</button>
+                {/* Trang http thì "thử lại" cũng không mở được máy ảnh, nên chỉ mời nhập tay. */}
                 {phase === 'blocked' && !insecure && (
                   <button type="button" className="btn btn-primary" onClick={startCamera}>
                     <Camera size={14} /> {t('scan.retry')}

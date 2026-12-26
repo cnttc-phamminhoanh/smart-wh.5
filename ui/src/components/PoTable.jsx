@@ -211,7 +211,7 @@ function SkeletonRow() {
     <tr className="skeleton-row" aria-hidden="true">
       <td className="col-check" />
       {PO_COLUMNS.map((column) => (
-        <td key={column.key} className={['tier', tierClass(column.tier)].filter(Boolean).join(' ')}>
+        <td key={column.key} className={['tier', column.className, tierClass(column.tier)].filter(Boolean).join(' ')}>
           {skeletonWidth(column.key).map((width, i) => (
             <div
               key={i}
@@ -276,6 +276,8 @@ export default function PoTable({
   targetLocs = [],
   onRemoveTarget,
   onClearTarget,
+  /* Mở hộp quét mã ngay trong app. Điện thoại dùng nút này vì nút trên header bị ẩn. */
+  onScan,
 }) {
   const { t, lang } = useI18n();
   const openTimer = useRef(null);
@@ -408,7 +410,7 @@ export default function PoTable({
   })();
 
   return (
-    <section className="card table-card">
+    <section className="card table-card po-list-card">
       <div className="table-head" data-opts={optsOpen ? 'true' : undefined}>
         <h3 className="table-title">
           <span className="count-pill">{loading && !data ? '…' : `${formatNumber(total)} PO`}</span>
@@ -416,18 +418,6 @@ export default function PoTable({
               khối riêng để khi mở "Tùy chọn" không bị đẩy lộn xộn. */}
           <span className="title-chips">
             <NccFilter value={applied.ncc} onChange={onNcc} />
-          {/* Tồn kho: mở trang nổi ngay trên nền danh sách PO, đóng bằng nút X để quay lại. */}
-          {onOpenStock && (
-            <button
-              type="button"
-              className="stock-open"
-              onClick={onOpenStock}
-              title={t('stock.btnTip')}
-            >
-              <Boxes size={13} />
-              {t('stock.btn')}
-            </button>
-          )}
             {hasFilter && (
               <span className="search-chip" title={t('table.searchChipTip')}>
                 <Search size={12} />
@@ -451,7 +441,6 @@ export default function PoTable({
               <Columns3 size={12} />
               {groupLabel}
             </span>
-            {notice && <span className="shelf-notice">{notice}</span>}
           </span>
           {/* Ô đích để ngoài khối chip: trên điện thoại khối chip bị ẩn cho gọn, còn ô đích
               thì luôn phải thấy để biết hàng sẽ xếp vào đâu. Quét được nhiều ô thì hiện
@@ -486,6 +475,21 @@ export default function PoTable({
               {/* Điện thoại: lời nhắc hiện ngay dưới chip (khối chip bên trái bị ẩn nên nhắc ở đây). */}
               <span className="scan-chips-tip">{t('scan.tickHint')}</span>
             </span>
+          )}
+          {/* Thông báo lên kệ / nhận ô vừa quét: để ngoài khối chip bị ẩn trên điện thoại,
+              nếu không thì quét tem xong trên điện thoại sẽ không thấy báo gì. */}
+          {notice && <span className="shelf-notice">{notice}</span>}
+          {/* Điện thoại: nút quét mã đặt ngay trong bảng, vì nút trên header bị ẩn cho gọn. */}
+          {onScan && !readOnly && (
+            <button
+              type="button"
+              className="qscan-inline"
+              onClick={onScan}
+              title={t('scan.buttonTip')}
+            >
+              <ScanLine size={13} />
+              {t('scan.button')}
+            </button>
           )}
           {/* Điện thoại: chỉ hiện một nút này, bấm mới mở các ô lọc / nút bên dưới. */}
           <button
@@ -532,6 +536,19 @@ export default function PoTable({
               </button>
             )}
           </form>
+          {/* Tồn kho: mở trang nổi ngay trên nền danh sách PO. Đặt giữa ô tìm kiếm và nút
+              "PO đã lên kệ" để nằm cùng dãy nút thao tác, không lẫn với chip lọc bên trái. */}
+          {onOpenStock && (
+            <button
+              type="button"
+              className="stock-open"
+              onClick={onOpenStock}
+              title={t('stock.btnTip')}
+            >
+              <Boxes size={13} />
+              {t('stock.btn')}
+            </button>
+          )}
           {!readOnly && (
             <button
               type="button"
@@ -565,16 +582,18 @@ export default function PoTable({
             <Columns3 size={14} />
             {forceAll ? t('table.allColsOn') : t('table.allCols')}
           </button>
-          {/* Nút xuất Excel đứng cuối dãy nút cho dễ tìm */}
-          <button
-            type="button"
-            className="view-toggle btn-export is-icon"
-            onClick={exportExcel}
-            aria-label={t('table.export')}
-            title={t('table.exportTitle')}
-          >
-            <FileSpreadsheet size={15} />
-          </button>
+          {/* Nút xuất Excel đứng cuối dãy nút cho dễ tìm. Khách chỉ xem nên không có nút này. */}
+          {!readOnly && (
+            <button
+              type="button"
+              className="view-toggle btn-export is-icon"
+              onClick={exportExcel}
+              aria-label={t('table.export')}
+              title={t('table.exportTitle')}
+            >
+              <FileSpreadsheet size={15} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -698,7 +717,7 @@ export default function PoTable({
                   {PO_COLUMNS.map((column) => (
                     <td
                       key={column.key}
-                      className={[tierClass(column.tier), alignClass(column.align)]
+                      className={[column.className, tierClass(column.tier), alignClass(column.align)]
                         .filter(Boolean).join(' ')}
                     >
                       {renderCell(

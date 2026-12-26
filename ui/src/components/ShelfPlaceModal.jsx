@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, LayoutGrid, Minus, PackagePlus, Plus, ScanLine, Sparkles, X } from 'lucide-react';
+import { Check, ChevronDown, LayoutGrid, Minus, PackagePlus, Plus, ScanLine, Sparkles, X } from 'lucide-react';
 
 import { api } from '../api.js';
 import DatePicker from './DatePicker.jsx';
@@ -209,6 +209,14 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
   const whListRef = useRef(whList);
   whListRef.current = whList;
   const [need, setNeed] = useState(items.length || 1);
+  /**
+   * Vào hộp này bằng cách quét tem thì các ô đã do người dùng chọn rồi: không mở ô tăng/giảm
+   * "số ô kệ cần dùng" nữa (quét 2 ô là 2 ô), cũng không mời quét thêm. Ai muốn hệ thống
+   * gợi ý thêm ô thì bấm "Đổi số ô" để mở lại.
+   */
+  const fromScan = seedLocs.length > 0;
+  const [needManual, setNeedManual] = useState(false);
+  const needLocked = fromScan && !needManual;
   const [picked, setPicked] = useState([]);
   /** Người dùng đã tự đổi ô chưa (đổi rồi thì bỏ chip "ô hệ thống gợi ý"). */
   const [touched, setTouched] = useState(false);
@@ -1077,6 +1085,9 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
                         {/* Ô đã đặt mức đầy thì ghi % ngay trên ô, kể cả ô chưa có dòng hàng nào
                             (ô bị khoá vì đầy 100% mà trống hàng vẫn phải nhìn ra được). */}
                         {pct > 0 && <span className="wp-cap">{pct}%</span>}
+                        {/* Điện thoại: ô quá nhỏ, chữ % đè lên số thứ tự ô nên thay bằng
+                            thanh đầy mảnh ở đáy ô (số % chính xác vẫn có trong tooltip). */}
+                        {pct > 0 && <span className="wp-slot-gauge" style={{ '--pct': pct }} aria-hidden="true" />}
                       </button>
                     );
                   })}
@@ -1242,16 +1253,29 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
         <>
         <div className="pk-top">
           <div className="pk-need">
-            <span className="pk-need-label">{t('wh.needSlots')}</span>
-            <div className="pk-stepper">
-              <button type="button" onClick={() => changeNeed(need - 1)} disabled={need <= 0} aria-label="-">
-                <Minus size={13} />
-              </button>
-              <b>{need}</b>
-              <button type="button" onClick={() => changeNeed(need + 1)} disabled={need >= openCount} aria-label="+">
-                <Plus size={13} />
-              </button>
-            </div>
+            {needLocked ? (
+              /* Ô đã chọn bằng mã quét: hiện đúng số ô đó, không cho bấm tăng/giảm. */
+              <span className="pk-need-lock">
+                <Check size={13} />
+                {t('wh.needScanned', { n: need })}
+                <button type="button" className="pk-need-edit" onClick={() => setNeedManual(true)}>
+                  {t('wh.needEdit')}
+                </button>
+              </span>
+            ) : (
+              <>
+                <span className="pk-need-label">{t('wh.needSlots')}</span>
+                <div className="pk-stepper">
+                  <button type="button" onClick={() => changeNeed(need - 1)} disabled={need <= 0} aria-label="-">
+                    <Minus size={13} />
+                  </button>
+                  <b>{need}</b>
+                  <button type="button" onClick={() => changeNeed(need + 1)} disabled={need >= openCount} aria-label="+">
+                    <Plus size={13} />
+                  </button>
+                </div>
+              </>
+            )}
             <span className="pk-sep" aria-hidden="true" />
             <DatePicker
               value={placedOn}
@@ -1265,19 +1289,25 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
             />
           </div>
           <div className="pk-top-right">
-            <button
-              type="button"
-              className="btn btn-ghost pk-scan"
-              onClick={() => setScanOpen(true)}
-              title={t('wh.scanBinTip')}
-            >
-              <ScanLine size={13} />
-              <span>{t('wh.scanBin')}</span>
-            </button>
-            <button type="button" className="btn btn-ghost pk-again" onClick={resuggest}>
-              <Sparkles size={13} />
-              {t('wh.suggestAgain')}
-            </button>
+            {/* Đã quét tem rồi thì không mời quét lại, cũng không gợi ý bộ ô khác — sẽ đè
+                lên đúng những ô vừa quét. */}
+            {!needLocked && (
+              <button
+                type="button"
+                className="btn btn-ghost pk-scan"
+                onClick={() => setScanOpen(true)}
+                title={t('wh.scanBinTip')}
+              >
+                <ScanLine size={13} />
+                <span>{t('wh.scanBin')}</span>
+              </button>
+            )}
+            {!needLocked && (
+              <button type="button" className="btn btn-ghost pk-again" onClick={resuggest}>
+                <Sparkles size={13} />
+                {t('wh.suggestAgain')}
+              </button>
+            )}
             <span className="pk-free">{t('wh.freeLeft', { n: formatNumber(openCount) })}</span>
           </div>
         </div>

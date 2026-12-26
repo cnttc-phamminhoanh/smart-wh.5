@@ -2,6 +2,30 @@
    Smart WH — bố cục trang PO List
    ============================================================ */
 
+/* --- Tài khoản khách (chỉ xem) -------------------------------------------
+   Không bôi đen / kéo thả chữ, không in ra giấy. Ô nhập liệu vẫn gõ bình thường.
+   Rời cửa sổ (mở công cụ chụp ảnh, đổi app) thì nội dung mờ đi — chỉ là cách hạn chế
+   chụp lén, không chặn được phím chụp màn hình của hệ điều hành. */
+html[data-guest="1"] body {
+  -webkit-user-select:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+}
+html[data-guest="1"] input,
+html[data-guest="1"] textarea {
+  -webkit-user-select:text;
+  user-select:text;
+}
+html[data-guest="1"] img { -webkit-user-drag:none; }
+html[data-guest="1"][data-away="1"] .shell,
+html[data-guest="1"][data-away="1"] .po-modal-root {
+  filter:blur(9px);
+  transition:filter .12s ease;
+}
+@media print {
+  html[data-guest="1"] body { display:none !important; }
+}
+
 .shell {
   height:100vh;
   display:flex;
@@ -5711,6 +5735,29 @@
   line-height:1.35;
   max-width:520px;
 }
+/* Ô đã chọn bằng mã quét: hiện số ô dưới dạng chữ, chỉ mở lại ô tăng/giảm khi bấm "Đổi số ô". */
+.pk-need-lock {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  font-size:12px;
+  font-weight:800;
+  color:#0b6d58;
+  white-space:nowrap;
+}
+.pk-need-lock > svg { color:#0b6d58; flex:none; }
+.pk-need-edit {
+  border:0;
+  background:transparent;
+  padding:0 0 0 2px;
+  font-size:11.5px;
+  font-weight:800;
+  color:#6d4bb0;
+  text-decoration:underline;
+  text-underline-offset:2px;
+  cursor:pointer;
+}
+.pk-need-edit:hover { color:#4a2f7a; }
 .pk-top-right {
   display:flex;
   align-items:center;
@@ -10780,28 +10827,6 @@ button.pk-date:hover {
   text-overflow:ellipsis;
   max-width:210px;
 }
-.lang-switch .lang-back {
-  height:22px;
-  min-width:22px;
-  padding:0 4px;
-  border:0;
-  border-radius:999px;
-  background:none;
-  font-family:inherit;
-  font-size:12px;
-  font-weight:900;
-  line-height:1;
-  color:var(--brand-ink);
-  cursor:pointer;
-}
-.lang-switch .lang-back:hover {
-  background:var(--brand-soft);
-}
-.lang-switch.is-mini .lang-back {
-  height:20px;
-  min-width:20px;
-  font-size:11px;
-}
 .db-tables {
   align-items:stretch;
 }
@@ -13218,9 +13243,15 @@ button.pk-date:hover {
 /* ================= Mã QR ô kệ: quản lý & in nhãn ================= */
 .qrp { display:flex; flex-direction:column; gap:12px; }
 
-/* Khung điều khiển: một thẻ duy nhất, chia hàng rõ ràng để không rối mắt. */
+/* Máy tính rộng: khung điều khiển một bên, tờ A4 xem trước một bên — tờ dùng hết chiều
+   cao màn hình nên nhìn được toàn bộ trang, không bị cắt và không bỏ trống bên phải. */
+@media (min-width:1240px) {
+  .qrp { display:grid; grid-template-columns:minmax(430px,520px) minmax(0,1fr); gap:12px; align-items:stretch; }
+}
+
+/* Khung điều khiển: một thẻ cao bằng khung xem trước, các nhóm xếp dọc cho thẳng hàng. */
 .qrp-panel {
-  display:flex; flex-direction:column; gap:10px; padding:12px 14px 14px;
+  display:flex; flex-direction:column; gap:12px; padding:12px 14px 14px; height:100%;
   background:#fff; border:1px solid var(--line); border-radius:16px; box-shadow:var(--shadow-soft);
 }
 .qrp-top { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
@@ -13230,35 +13261,38 @@ button.pk-date:hover {
 .qrp-title svg { color:#7c5cff; }
 /* Con số tổng gộp thành một dòng chữ nhỏ thay vì mấy ô rời rạc. */
 .qrp-sum {
-  display:inline-flex; align-items:baseline; gap:4px; font-size:10.5px; font-weight:700; color:var(--muted);
+  display:flex; flex-wrap:wrap; align-items:baseline; gap:4px; margin:0;
+  font-size:10.5px; font-weight:700; color:var(--muted);
   font-variant-numeric:tabular-nums;
 }
 .qrp-sum i { font-style:normal; font-size:12px; font-weight:900; color:var(--ink); }
 .qrp-dot { width:3px; height:3px; margin:0 4px; border-radius:50%; background:#d7cbe8; align-self:center; }
 .qrp-print {
-  margin-left:auto; flex:none; display:inline-flex; align-items:center; justify-content:center; gap:7px;
-  height:32px; padding:0 15px; border:0; border-radius:10px; color:#fff;
-  font-family:inherit; font-size:11.5px; font-weight:800;
+  flex:none; display:inline-flex; align-items:center; justify-content:center; gap:7px;
+  width:100%; height:34px; padding:0 15px; border:0; border-radius:10px; color:#fff;
+  font-family:inherit; font-size:12px; font-weight:800;
   background:linear-gradient(135deg,#7c5cff,#9a7bff); cursor:pointer;
   box-shadow:0 10px 20px -14px #7c5cffb3; transition:filter .15s ease;
 }
 .qrp-print:hover { filter:brightness(1.05); }
 .qrp-print:disabled { opacity:.5; cursor:not-allowed; box-shadow:none; }
 
-.qrp-row { display:flex; align-items:center; gap:10px; min-width:0; }
-.qrp-row.is-racks { align-items:flex-start; padding-top:2px; border-top:1px solid #f2ecfb; }
+/* Mỗi nhóm điều khiển là một khối dọc: nhãn nhỏ ở trên, ô điều khiển ở dưới. Nhờ vậy mọi
+   nhóm thẳng cùng một mép trái và không còn hàng nào bị đẩy lệch sang phải. */
+.qrp-fields { display:flex; flex-direction:column; gap:10px; }
+.qrp-field { display:flex; flex-direction:column; gap:5px; min-width:0; }
 .qrp-label {
-  flex:none; width:52px; font-size:9px; font-weight:800; letter-spacing:.05em;
+  font-size:9px; font-weight:800; letter-spacing:.05em; line-height:1.25;
   text-transform:uppercase; color:var(--faint);
 }
-.qrp-row.is-racks .qrp-label { display:flex; flex-direction:column; gap:2px; padding-top:5px; }
 .qrp-label em { font-style:normal; font-size:9px; font-weight:700; letter-spacing:0; text-transform:none; color:var(--muted); }
 
 /* Nút chọn: cùng chiều cao, cùng bề rộng tối thiểu, nội dung canh giữa nên không bị lệch. */
-.qrp-seg { display:inline-flex; gap:2px; padding:2px; border-radius:10px; background:#f7f3ff; border:1px solid #ece1fb; }
+.qrp-seg { display:flex; gap:2px; padding:2px; border-radius:10px; background:#f7f3ff; border:1px solid #ece1fb; }
 .qrp-seg button {
+  flex:1 1 0; min-width:0;
   display:inline-flex; align-items:center; justify-content:center; gap:6px;
-  min-width:64px; height:26px; padding:0 10px;
+  height:26px; padding:0 8px;
   border:0; border-radius:8px; background:transparent; font-family:inherit;
   font-size:11px; font-weight:800; color:#6b5a86; cursor:pointer; line-height:1;
   font-variant-numeric:tabular-nums; transition:background .14s ease,color .14s ease,box-shadow .14s ease;
@@ -13268,24 +13302,89 @@ button.pk-date:hover {
 .qrp-seg button[data-on=true] { background:#fff; color:#4d2f8c; box-shadow:0 2px 6px -3px #7c5cff66; }
 .qrp-seg button[data-on=true] b { color:#7c5cff; }
 
-.qrp-racks {
-  flex:1 1 auto; min-width:0; display:flex; flex-wrap:wrap; gap:5px;
-  max-height:76px; overflow:auto; padding:2px 2px 2px 1px;
+/* Dãy: tiêu đề một dòng, danh sách xếp theo cụm chữ cái và trải dài xuống dưới (không cuộn). */
+.qrp-racks-block {
+  display:flex; flex-direction:column; gap:7px; flex:0 0 auto; min-height:0;
+  padding-top:10px; border-top:1px solid #f2ecfb;
 }
+.qrp-racks-head { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+.qrp-racks-head em { font-style:normal; font-size:9.5px; font-weight:700; color:var(--muted); }
+.qrp-racks {
+  min-width:0; flex:1 1 auto; display:flex; flex-direction:column; gap:7px;
+}
+/* Mỗi chữ cái một hàng: chữ cái đứng riêng bên trái, các ô kệ nằm trong hàng đó. */
+.qrp-rack-row { display:flex; align-items:flex-start; gap:8px; min-width:0; }
+.qrp-rack-row > em {
+  flex:none; width:11px; padding-top:7px;
+  font-style:normal; font-size:9.5px; font-weight:900; color:#a294bd;
+}
+.qrp-rack-chips { display:flex; flex-wrap:wrap; gap:6px; min-width:0; }
 .qrp-rack {
-  height:23px; padding:0 9px; border-radius:7px; border:1px solid var(--line);
-  background:#fbf9ff; font-family:inherit; font-size:10.5px; font-weight:800;
+  flex:none; height:26px; padding:0 9px; border-radius:7px; border:1px solid var(--line);
+  background:#fbf9ff; font-family:inherit; font-size:11px; font-weight:800;
   color:var(--ink-2); cursor:pointer; font-variant-numeric:tabular-nums;
   transition:background .14s ease,border-color .14s ease;
 }
 .qrp-rack:hover { background:#f5efff; border-color:#ded0f8; }
 .qrp-rack[data-on=true] { background:#efe4ff; border-color:#cdb2f5; color:#4d2f8c; }
-.qrp-rack.is-all { border-style:dashed; }
+.qrp-rack.is-all { border-style:dashed; white-space:nowrap; flex:none; padding:0 9px; }
 
 .qrp-error {
   padding:8px 12px; border-radius:10px; background:#fff1f1;
   border:1px solid #ffd7d7; color:#b42318; font-size:11px; font-weight:700;
 }
+
+/* Bốn ô số (cột / hàng / ngang / dọc): mỗi ô có nút − và + hai bên, ở giữa gõ số trực tiếp. */
+.qrp-count { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; }
+.qrp-num { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.qrp-num > span:first-child {
+  font-size:8.5px; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:#9a8bb5;
+}
+.qrp-num-ctl {
+  display:flex; align-items:center; height:27px; min-width:0; overflow:hidden;
+  border-radius:9px; border:1px solid #ece1fb; background:#fbf9ff;
+}
+.qrp-num-ctl:focus-within { border-color:#cdb2f5; box-shadow:0 0 0 3px #7c5cff1a; }
+.qrp-num-ctl button {
+  flex:none; width:20px; height:100%; padding:0; border:0; background:transparent;
+  color:#7c5cff; font-family:inherit; font-size:13px; font-weight:900; line-height:1; cursor:pointer;
+}
+.qrp-num-ctl button:hover:not(:disabled) { background:#f1e9ff; }
+.qrp-num-ctl button:disabled { color:#ded3ee; cursor:default; }
+.qrp-num-ctl input {
+  flex:1 1 auto; min-width:0; width:100%; height:100%; padding:0; border:0; background:transparent;
+  text-align:center; font-family:inherit; font-size:12.5px; font-weight:900; color:#3f2c63;
+  font-variant-numeric:tabular-nums;
+}
+.qrp-num-ctl input:focus { outline:none; }
+
+/* Địa chỉ in trên mã QR: quyết định mã quét ra mở trang nào. */
+.qrp-field.is-base { min-width:0; }
+.qrp-base { min-width:0; display:flex; align-items:center; gap:6px; }
+.qrp-base input {
+  flex:1 1 auto; min-width:0; height:28px; padding:0 10px; border-radius:8px;
+  border:1px solid var(--line); background:#fff;
+  font-family:"Consolas","SF Mono",monospace; font-size:11.5px; font-weight:700; color:var(--ink);
+}
+.qrp-base input:focus { outline:none; border-color:#cdb2f5; box-shadow:0 0 0 3px #7c5cff1f; }
+.qrp-base-fix {
+  flex:none; height:28px; padding:0 10px; border-radius:8px; border:1px solid #dcd0f2;
+  background:#f8f4ff; color:#5a3f9b; font-family:inherit; font-size:10.5px; font-weight:800; cursor:pointer;
+}
+.qrp-base-fix:hover { background:#f0e8ff; border-color:#cdb2f5; }
+
+/* Cảnh báo khi địa chỉ in là localhost / IP nội bộ: mã in ra sẽ vô dụng với điện thoại khác. */
+.qrp-warn {
+  padding:7px 11px; border-radius:9px; border:1px solid #f2d9b0; background:#fff8ec;
+  color:#7a5320; font-size:10.5px; font-weight:700; line-height:1.45;
+}
+
+/* Chân thẻ: nút in + ghi chú in ấn, luôn nằm sát đáy thẻ điều khiển. */
+.qrp-foot {
+  margin-top:auto; display:flex; flex-direction:column; gap:8px;
+  padding-top:12px; border-top:1px solid #f2ecfb;
+}
+.qrp-tip { margin:0; font-size:10px; line-height:1.5; color:var(--faint); }
 
 /* Khung xem trước: tờ A4 luôn vừa cả ngang lẫn dọc, không bị cắt. */
 .qrp-stage {
@@ -13305,7 +13404,7 @@ button.pk-date:hover {
 .qrp-pager b { font-size:10.5px; font-weight:800; color:var(--muted); font-variant-numeric:tabular-nums; }
 
 .qrp-scale-box {
-  position:relative; margin:0 auto; overflow:hidden; border-radius:10px; background:#faf7ff;
+  position:relative; margin:auto; overflow:hidden; border-radius:10px; background:#faf7ff;
 }
 .qrp-scale-box .qrp-paper {
   position:absolute; left:0; top:0; transform-origin:top left;
@@ -13313,13 +13412,13 @@ button.pk-date:hover {
 }
 .qrp-loading { padding:22px; text-align:center; font-size:11px; color:var(--muted); }
 
+@media (max-width:1180px) {
+  .qrp-panel { height:auto; }
+}
+
 @media (max-width:820px) {
   .qrp-top { align-items:flex-start; }
-  .qrp-print { margin-left:0; width:100%; }
-  .qrp-row { flex-direction:column; align-items:flex-start; gap:6px; }
-  .qrp-label { width:auto; }
-  .qrp-seg { width:100%; }
-  .qrp-seg button { flex:1 1 0; }
+  .qrp-racks-block { flex:none; }
 }
 
 
@@ -13357,15 +13456,17 @@ button.pk-date:hover {
 /* Lời nhắc "tick PO rồi bấm Lên kệ": chỉ hiện trên điện thoại, máy tính đã có dòng nhắc riêng. */
 .scan-chips-tip { display:none; }
 
-.qscan { width:min(430px, 94vw); }
-.qscan-body { display:flex; flex-direction:column; gap:10px; padding:12px 14px 2px; }
+.qscan { width:min(420px, 94vw); }
+.qscan .group-head h2 { font-size:14px; }
+.qscan-body { display:flex; flex-direction:column; gap:11px; padding:2px 14px 4px; }
 
 /* Danh sách ô đã chốt khi quét nhiều mã: đánh số 1, 2, 3 để biết đang có mấy ô. */
 .qscan-queue {
-  display:flex; flex-direction:column; gap:6px; margin:2px 14px 0; padding:8px 10px;
-  border-radius:10px; border:1px solid #eae4f2; background:#fbfaff;
+  display:flex; flex-direction:column; gap:6px; padding:8px 10px;
+  border-radius:11px; border:1px solid #eae4f2; background:#fbfaff;
 }
-.qscan-queue > em { font-style:normal; font-size:10.5px; font-weight:800; color:#6f6585; }
+.qscan-head-sub { margin:3px 0 0; font-size:10.5px; font-weight:700; color:#8c7fa6; }
+
 .qscan-qchips { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
 .qscan-qchip {
   display:inline-flex; align-items:center; gap:5px; height:22px; padding:0 4px 0 4px;
@@ -13386,6 +13487,11 @@ button.pk-date:hover {
 .btn.qscan-add:hover:not(:disabled) { background:#eaf8f2; }
 .btn.qscan-add:disabled { opacity:.6; cursor:default; }
 .btn.qscan-redo { white-space:nowrap; }
+/* Chân hộp quét: ba nút phải nằm gọn trong bề ngang hộp 420px, không bị cắt mép. */
+.qscan .group-foot { padding:10px 14px 13px; gap:8px; margin-top:0; }
+.qscan .group-foot-right { margin-left:auto; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+.qscan .group-foot-right .btn { height:34px; padding:0 10px; font-size:11.5px; }
+.qscan .group-foot-right .btn.btn-primary { padding:0 13px; }
 /* Nhãn dài chỉ dùng khi đủ chỗ; màn hẹp dùng nhãn ngắn cho khỏi tràn. */
 .qscan-add .qscan-lbl-short { display:none; }
 @media (max-width:700px) {
@@ -13435,28 +13541,33 @@ button.pk-date:hover {
 
 /* Ô vừa quét: mã ô to rõ, thông tin phụ xếp một hàng. */
 .qscan-result {
-  display:flex; flex-direction:column; gap:8px; padding:10px 12px; border-radius:12px;
-  border:1px solid #cfe9dd; background:#f5fcf9;
+  display:flex; flex-direction:column; gap:9px; padding:12px 13px; border-radius:13px;
+  border:1px solid #cfe9dd; background:linear-gradient(180deg,#f7fdfb,#f0faf6);
 }
+.qscan-result-head { display:flex; align-items:center; gap:8px; }
 .qscan-loc {
-  font-family:"Consolas","SF Mono",monospace; font-size:15px; font-weight:900;
+  font-family:"Consolas","SF Mono",monospace; font-size:16px; font-weight:900;
   letter-spacing:.01em; color:#0b6d58;
 }
 .qscan-loc.wh-f10 { color:#b2421a; }
 .qscan-loc.wh-f7 { color:#0a6b50; }
+.qscan-result-wh {
+  margin-left:auto; flex:none; height:19px; padding:0 7px; display:inline-flex; align-items:center;
+  border-radius:6px; background:#e4f6ee; color:#0b6d58; font-size:9.5px; font-weight:900; letter-spacing:.04em;
+}
 .qscan-meta { display:flex; flex-wrap:wrap; gap:6px 14px; }
 .qscan-meta span { display:inline-flex; align-items:baseline; gap:4px; }
 .qscan-meta em { font-style:normal; font-size:9px; font-weight:800; letter-spacing:.03em; text-transform:uppercase; color:#7f9c8c; }
 .qscan-meta b { font-size:11.5px; font-weight:900; color:#22312c; font-variant-numeric:tabular-nums; }
 
-.qscan-manual { display:flex; align-items:flex-end; gap:8px; }
-.qscan-manual label { flex:1 1 auto; display:flex; flex-direction:column; gap:4px; min-width:0; }
-.qscan-manual label span { font-size:9.5px; font-weight:800; letter-spacing:.03em; text-transform:uppercase; color:var(--faint); }
+.qscan-manual { display:flex; align-items:center; gap:8px; }
 .qscan-manual input {
-  height:30px; padding:0 9px; border-radius:8px; border:1px solid var(--line);
+  flex:1 1 auto; min-width:0;
+  height:32px; padding:0 10px; border-radius:9px; border:1px solid var(--line);
   background:#fff; font-family:"Consolas","SF Mono",monospace; font-size:12px; font-weight:700;
   color:var(--ink); letter-spacing:.01em;
 }
+.qscan-manual input::placeholder { font-family:inherit; font-size:11.5px; font-weight:600; color:#b6abc9; letter-spacing:0; }
 .qscan-manual input:focus { outline:none; border-color:#cdb2f5; box-shadow:0 0 0 3px #7c5cff1f; }
 .qscan-hint { font-size:10px; font-weight:700; color:var(--coral-ink); }
 
@@ -13514,7 +13625,8 @@ button.pk-date:hover {
    thì còn chỗ, hiện lại nhãn ngắn "Quét mã" cho dễ thấy. */
 .qscan-lbl-short { display:none; }
 @media (max-width: 1600px) {
-  .qscan-lbl-full { display:none; }
+  /* Chỉ ẩn nhãn của nút nằm trong header, không đụng tới nút trong hộp quét mã. */
+  .header-right .qscan-lbl-full { display:none; }
   .header-right .view-toggle.qscan-open { width:30px; padding:0; justify-content:center; }
 }
 /* Đủ chỗ (máy tính) mà trang không cắm nút riêng vào ô trống của header thì hiện lại
@@ -13547,52 +13659,15 @@ button.pk-date:hover {
 /* Cụm chip lọc: trên máy tính trải phẳng y như trước (display:contents = không tạo hộp). */
 .title-chips { display:contents; }
 
-/* Hộp nhắc khi điện thoại không mở được máy ảnh (trang chạy http). */
-.qscan-phone {
-  margin-top:10px;
-  padding:10px 12px;
-  border-radius:12px;
-  border:1px solid #f2d9b0;
-  background:#fff8ec;
-  color:#7a5320;
+/* Không mở được máy ảnh: một ô nhắc gọn, không để khung đen rỗng. */
+.qscan-off {
+  display:flex; align-items:flex-start; gap:10px;
+  padding:12px 13px; border-radius:12px;
+  border:1px solid #f2d9b0; background:#fff8ec; color:#7a5320;
 }
-.qscan-phone strong { display:block; font-size:12.5px; font-weight:800; color:#8a5b12; }
-.qscan-phone p { margin:5px 0 0; font-size:12px; line-height:1.5; color:#7a5320; }
-/* Ô chọn ảnh ẩn + nút chụp ảnh: đường quét QR dùng được cả khi trang chạy http.
-   Không dùng display:none vì iOS đời cũ sẽ không mở được hộp chọn ảnh. */
-.qscan-file {
-  position:fixed;
-  left:-40px;
-  bottom:0;
-  width:1px;
-  height:1px;
-  opacity:0;
-  pointer-events:none;
-}
-.qscan-shot {
-  margin-top:10px;
-  width:100%;
-  height:44px;
-  display:inline-flex;
-  align-items:center;
-  justify-content:center;
-  gap:8px;
-  border:0;
-  border-radius:13px;
-  background:linear-gradient(135deg,#f0709e,#e0568c);
-  color:#fff;
-  font-family:inherit;
-  font-size:13px;
-  font-weight:800;
-  cursor:pointer;
-  box-shadow:0 12px 22px -14px #e0568c;
-  transition:transform .12s ease, box-shadow .15s ease;
-}
-.qscan-shot:active:not(:disabled) { transform:translateY(1px); }
-.qscan-shot:disabled { opacity:.62; cursor:default; }
-/* Máy ảnh bị chặn thì bỏ khung đen rỗng, dồn chỗ cho phần hướng dẫn + ô nhập tay. */
-.qscan[data-phase="blocked"] .qscan-cam { display:none; }
-.qscan[data-phase="blocked"] .qscan-phone { margin-top:0; }
+.qscan-off svg { flex:none; margin-top:1px; color:#c9861f; }
+.qscan-off strong { display:block; font-size:12.5px; font-weight:800; line-height:1.45; color:#7f5713; }
+.qscan-off p { margin:4px 0 0; font-size:11.5px; line-height:1.5; color:#846230; }
 
 @media (max-width: 700px) {
   /* --- Thẻ thống kê: mặc định chỉ một thẻ, mũi tên trong thẻ mới sổ ra một cột --- */
@@ -13707,6 +13782,8 @@ button.pk-date:hover {
     color:var(--muted);
     line-height:1.3;
   }
+  /* Thông báo (đã nhận ô / đã lên kệ) xuống hàng riêng cho khỏi chen với chip. */
+  .table-title > .shelf-notice { flex:1 1 100%; justify-self:start; }
 }
 
 
@@ -15112,22 +15189,38 @@ button.pk-date:hover {
   .nb-fact b {
     font-size:10.5px;
   }
-  .header-slot .qscan-lbl-short { display:none; }
-  .header-slot .view-toggle.qscan-open { width:30px; padding:0; justify-content:center; }
+  .header-right .qscan-lbl-short { display:none; }
+  .header-right .view-toggle.qscan-open { width:30px; padding:0; justify-content:center; }
 }
 
-/* Nút quét trong bảng chỉ dùng cho điện thoại; máy tính đã có nút trên header. */
+/* Nút quét trong bảng chỉ dùng cho điện thoại; máy tính đã có nút trên header.
+   Nút trên header nằm trong .header-right (không nằm trong .header-slot) — trước đây
+   chọn sai chỗ nên câu lệnh ẩn không có tác dụng, điện thoại hiện hai nút quét cùng lúc. */
 .qscan-inline { display:none; }
 @media (max-width: 560px) {
-  .header-slot .qscan-open { display:none; }
-  .table-head .qscan-inline { display:inline-flex; }
+  .header-right .qscan-open { display:none; }
+  .table-head .qscan-inline {
+    display:inline-flex;
+    align-items:center;
+    gap:5px;
+    margin-left:auto;
+    height:30px;
+    padding:0 12px;
+    border-radius:9px;
+    border:1px solid #6d45d4;
+    background:#6d45d4;
+    color:#fff;
+    font-size:12px;
+    font-weight:800;
+    white-space:nowrap;
+    box-shadow:0 6px 14px -10px #4b2aa8;
+  }
+  /* Nút "Tùy chọn" nhường chỗ đẩy sang phải cho nút quét. */
+  .table-head .th-opts { margin-left:6px; }
 }
-/* Chip ô đích bản dành cho điện thoại: chỉ hiện khi thanh lọc đã xuống dòng. */
-.scan-chip-m { display:none; }
-@media (max-width: 560px) {
-  .table-head h3 .scan-chip { display:none; }
-  .scan-chip-m { display:inline-flex; }
-}
+/* Ô đích phải nhìn thấy trên mọi cỡ màn hình: người quét tem bằng điện thoại cần biết
+   mình vừa nhận đúng ô nào trước khi tick PO. (Trước đây chip bị ẩn ở màn nhỏ nên quét
+   xong không thấy gì.) */
 
 /* ============================================================
    Nút "Cập nhật tồn kho" + trang nổi danh sách tồn kho
@@ -16756,3 +16849,572 @@ button.pk-date:hover {
 .stk-notif-pane .stk-sheet { width:100%; height:100%; max-height:none; border-radius:0; box-shadow:none; animation:none; z-index:auto; }
 .stk-notif-pane .stk-sheet-head { display:none; }
 .stk-notif-pane .stk-sheet-body { padding:12px 16px; }
+
+/* ============================================================
+   Hộp thoại & bảng trên điện thoại / iPad
+   ============================================================ */
+
+/* ---------- Nút trong hộp "Quét mã QR" và "Cấu hình nhóm & dãy kệ" ----------
+   Trước đây nút phụ là nút trắng viền xám, "chọn cả khu" là chữ gạch chân trần,
+   ô tick là vuông nhỏ viền mảnh — nhìn như nút mặc định của trình duyệt.
+   Nay gộp về một bộ kiểu thống nhất với phần còn lại của app. */
+.group-modal .btn { height:36px; padding:0 16px; font-size:12.5px; }
+.group-modal .btn-ghost { background:#faf7ff; border-color:#e7ddf6; color:#5f5178; }
+.group-modal .btn-ghost:not(:disabled):hover {
+  background:#f1eaff; border-color:#d6c6f5; color:var(--violet-ink);
+}
+.group-modal .group-head .btn-icon {
+  width:32px; height:32px; border-radius:11px;
+  background:#faf7ff; border-color:#ece3f7; color:#7a6b92;
+}
+.group-modal .group-head .btn-icon:hover {
+  background:#f1eaff; border-color:#d6c6f5; color:var(--violet-ink);
+}
+
+/* Ô gõ mã + nút "Kiểm tra": nút tím đặc, cùng tông với nút mở hộp quét. */
+.qscan-manual input { height:36px; border-radius:11px; }
+.qscan-manual .btn {
+  height:36px; padding:0 15px; border:0; border-radius:11px;
+  background:linear-gradient(135deg,#9074f2,#6f45d6); color:#fff;
+  font-size:12px; box-shadow:0 8px 18px -12px #6f45d6;
+}
+.qscan-manual .btn:not(:disabled):hover { background:linear-gradient(135deg,#8163ee,#5f37c7); }
+.qscan-manual .btn:disabled { opacity:.45; box-shadow:none; }
+
+/* Chân hộp quét: "quét lại" chỉ để icon (đã có tooltip) cho hàng nút thoáng. */
+.qscan .group-foot-right .btn { height:36px; padding:0 14px; font-size:12px; }
+.qscan .group-foot-right .btn.qscan-redo { width:36px; flex:0 0 36px; padding:0; justify-content:center; }
+.qscan-redo span { display:none; }
+.btn.qscan-add { background:#f2fbf7; border-color:#cfe9dd; color:#0b6d58; }
+.btn.qscan-add:hover:not(:disabled) { background:#e6f7ef; border-color:#b7e2cd; }
+
+/* Tab của hộp cấu hình: cao hơn một chút cho dễ bấm trên máy cảm ứng. */
+.set-tab { height:32px; }
+
+/* "Chọn cả khu": từ chữ gạch chân thành nút viên nhỏ, cùng tông tím với ô dãy. */
+.rack-group-all {
+  height:24px; padding:0 10px; border-radius:8px;
+  border:1px solid #e4d8f6; background:#f7f2ff; color:#6a48bd;
+  font-size:10.5px; font-weight:800; text-decoration:none;
+  transition:background .15s ease,border-color .15s ease,color .15s ease;
+}
+.rack-group-all:hover:not(:disabled) { background:#efe6ff; border-color:#cfb9f2; color:#5735a8; }
+.rack-group-all:disabled { background:#f7f5fa; border-color:#eee9f4; color:#b9b0c6; }
+
+/* Ô chọn dãy kệ: nền tím rất nhạt, chọn rồi thì chuyển tông hồng dâu như các nút chính. */
+.rack-tile {
+  height:30px; padding:0 11px; border-radius:10px;
+  background:#fbf8ff; border-color:#e9dff8; font-size:11.5px;
+  transition:background .15s ease,border-color .15s ease,transform .15s ease,box-shadow .15s ease;
+}
+.rack-tile:hover { background:#f4edff; border-color:#cdb4f0; transform:translateY(-1px); }
+.rack-tile[data-on=true] {
+  background:linear-gradient(135deg,#ffeaf3,#ffdcea); border-color:#ffb0cb; color:#b52c63;
+  box-shadow:0 6px 14px -10px #ff7aa8;
+}
+.rack-tile[data-taken=true] { transform:none; box-shadow:none; }
+
+/* Ô tick nhóm mã: bo tròn, có nền nhạt để thấy ngay là bấm được. */
+.group-toggle {
+  width:22px; height:22px; border-radius:8px;
+  background:#f4efff; border-color:#e4d8f6; color:#8f76c9;
+}
+.group-item:hover .group-toggle { border-color:#cdb4f0; color:#6a48bd; }
+
+/* ---------- Thẻ "Kệ hàng trống": ba nhãn kho luôn nằm MỘT hàng ----------
+   Trước đây F3 một hàng, F7/F10 hàng nữa nên thẻ cao hơn hẳn các thẻ KPI khác. */
+@media (max-width:700px) {
+  .db-slot-chips { flex-wrap:nowrap; height:22px; gap:3px; }
+  .db-slot-chip { padding:1px 4px; gap:3px; }
+  .db-slot-chip em { font-size:7.8px; }
+  .db-slot-chip b { font-size:10px; }
+}
+@media (max-width:380px) {
+  .db-slot-chips { gap:2px; }
+  .db-slot-chip { padding:1px 3px; gap:2px; }
+  .db-slot-chip em { font-size:7.2px; }
+  .db-slot-chip b { font-size:9.5px; }
+}
+
+/* ---------- Bề rộng cột bảng tài khoản (trước đây đặt cứng trong JSX) ---------- */
+.users-table .u-col-user { width:19%; }
+.users-table .u-col-name { width:20%; }
+.users-table .u-col-role { width:13%; }
+.users-table .u-col-status { width:11%; }
+.users-table .u-col-cfg { width:14%; }
+.users-table .u-col-last { width:13%; }
+.users-table .u-col-act { width:10%; }
+
+/* Hàng kệ sắt G: tự xuống dòng theo bề rộng cột, không bị cắt ở mép như trước. */
+.wp-g-row { grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); }
+
+/* ---------- iPad (701–1024px) ---------- */
+@media (min-width:701px) and (max-width:1024px) {
+  /* Phiếu phát liệu: cột trạng thái rộng hơn để nhãn không bị cắt. */
+  .issue-search { width:190px; flex:0 1 190px; }
+  .issue-seg-btn { height:28px; padding:0 10px; font-size:11px; }
+  .issue-table th, .issue-table td { padding-left:8px; padding-right:8px; }
+  .issue-table th:nth-child(1), .issue-table td:nth-child(1) { width:20%; }
+  .issue-table th:nth-child(2), .issue-table td:nth-child(2) { width:11%; }
+  .issue-table th:nth-child(3), .issue-table td:nth-child(3) { width:14%; }
+  .issue-table th:nth-child(4), .issue-table td:nth-child(4) { width:19%; }
+  .issue-table th:nth-child(5), .issue-table td:nth-child(5) { width:12%; }
+  .issue-table th:nth-child(6), .issue-table td:nth-child(6) { width:10%; }
+  .issue-table th:nth-child(7), .issue-table td:nth-child(7) { width:14%; }
+  .issue-table thead th { font-size:9.5px; }
+  /* Số phiếu và số lô là mã dài: bớt cỡ chữ một chút để hiện đủ, không bị "…". */
+  .issue-table .issue-no, .issue-table .issue-lot { font-size:11.5px; }
+
+  /* Tài khoản: chừa đủ chỗ cho hai nút thao tác và cột giờ đăng nhập. */
+  .users-table .u-col-user { width:17%; }
+  .users-table .u-col-name { width:19%; }
+  .users-table .u-col-role { width:13%; }
+  .users-table .u-col-status { width:11%; }
+  .users-table .u-col-cfg { width:14%; }
+  .users-table .u-col-last { width:15%; }
+  .users-table .u-col-act { width:11%; }
+  .users-table thead th, .users-table tbody td { padding-left:6px; padding-right:6px; }
+  .users-actions { gap:4px; }
+
+  /* Hộp cấu hình: vừa bề ngang iPad, không sát mép màn hình. */
+  .rack-modal,.set-modal { width:min(680px,94vw); }
+}
+
+/* ---------- Điện thoại (≤700px) ---------- */
+@media (max-width:700px) {
+  /* --- Phiếu phát liệu: vẫn phải tìm và lọc được (trước đây cả khối này bị ẩn) --- */
+  .issue-page .table-head { align-items:flex-start; }
+  .issue-page .table-head-right {
+    display:flex; flex-direction:column; align-items:stretch;
+    width:100%; margin-left:0; gap:8px;
+  }
+  .issue-page .issue-search { width:100%; flex:1 1 auto; height:36px; }
+  .issue-page .issue-seg { width:100%; justify-content:flex-start; overflow-x:auto; scrollbar-width:none; }
+  .issue-page .issue-seg::-webkit-scrollbar { display:none; }
+  .issue-page .issue-seg-btn { flex:1 0 auto; justify-content:center; height:30px; padding:0 10px; font-size:11.5px; }
+
+  /* Bảng phiếu → thẻ: số phiếu + trạng thái ở hàng đầu, các thông tin xếp 2 cột. */
+  .issue-page .table-scroll { padding:8px 10px 4px; }
+  .issue-table, .issue-table tbody { display:block; width:100%; }
+  .issue-table thead { display:none; }
+  .issue-table tbody tr[data-state] {
+    position:relative; display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:8px 10px; margin:0 0 8px; padding:11px 12px 12px;
+    border:1px solid var(--line); border-radius:14px; background:#fff;
+    box-shadow:0 6px 16px -14px #6b4bb0;
+  }
+  .issue-table tbody tr[data-state]:last-child { margin-bottom:0; }
+  .issue-table tbody tr[data-state] > td {
+    display:block; width:auto; padding:0; border:0;
+    white-space:normal; overflow:visible; text-overflow:clip;
+  }
+  .issue-table tbody tr[data-state] > td[data-label]::before {
+    content:attr(data-label); display:block; margin-bottom:2px;
+    font-size:8.6px; font-weight:900; letter-spacing:.04em; text-transform:uppercase; color:#a294b8;
+  }
+  .issue-table tbody tr[data-state] > td:nth-child(1) { grid-column:1 / -1; padding-right:92px; }
+  .issue-table tbody tr[data-state] > td:nth-child(7) { position:absolute; top:11px; right:12px; }
+  .issue-table tbody tr[data-state] > td:nth-child(6) { grid-column:1 / -1; }
+  .issue-table tbody tr[data-state] > td.num { text-align:left; padding-left:0; }
+  .issue-table .issue-no { font-size:13px; }
+  .issue-table .issue-sub { display:block; margin-top:2px; }
+  .issue-table .issue-go { display:none; }
+
+  /* Hộp chi tiết phiếu: 4 ô thông tin xếp 2 cột cho đủ chỗ, mỗi dòng vật tư là một thẻ nhỏ. */
+  .place-modal.is-issue { width:calc(100vw - 16px); max-height:92vh; }
+  .issue-head { padding:12px 14px; gap:10px; align-items:flex-start; }
+  .issue-head-icon { width:36px; height:36px; border-radius:12px; }
+  .issue-head-no { font-size:15px; }
+  .issue-head-sub { gap:2px 10px; font-size:11px; }
+  .issue-head-right { flex-direction:column-reverse; align-items:flex-end; gap:6px; }
+  .issue-detail { padding:11px 12px 12px; }
+  .issue-facts { grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+  .issue-fact b { font-size:12.5px; white-space:normal; }
+  .issue-lines-head { height:auto; flex-wrap:wrap; gap:6px; }
+  .issue-chips { flex-wrap:wrap; overflow:visible; }
+  .issue-lines { max-height:none; }
+  .issue-lines .po-table, .issue-lines .po-table tbody { display:block; width:100%; }
+  .issue-lines .po-table thead { display:none; }
+  .issue-lines .po-table tbody tr {
+    display:flex; flex-wrap:wrap; align-items:center; gap:5px 8px;
+    padding:10px 12px; border-bottom:1px solid #f2e9fb;
+  }
+  .issue-lines .po-table tbody tr:last-child { border-bottom:0; }
+  .issue-lines .po-table td { display:block; width:auto; padding:0; border:0; white-space:normal; }
+  /* Bề rộng cột cứng của bản máy tính phải được gỡ đúng mức, nếu không đơn vị bị đẩy xuống hàng. */
+  .issue-lines .po-table td:nth-child(n) { width:auto; }
+  .issue-lines .po-table tbody tr:nth-child(even) td,
+  .issue-lines .po-table tbody tr:hover td { background:transparent; }
+  .issue-lines .po-table td.issue-idx { order:1; }
+  /* Mã NPL chiếm chỗ còn lại để "số lượng + đơn vị" dính nhau ở mép phải. */
+  .issue-lines .po-table td:nth-child(3) { order:2; flex:1 1 auto; }
+  .issue-lines .po-table td:nth-child(5) { order:3; padding-left:0; }
+  .issue-lines .po-table td.issue-unit { order:4; }
+  .issue-lines .po-table td.issue-name {
+    order:5; flex:1 0 100%; max-width:none; font-size:12px; color:var(--ink-2);
+  }
+  .issue-lines .po-table td:nth-child(8) { order:6; }
+  .issue-lines .po-table td:nth-child(7) { order:7; flex:1 1 auto; min-width:0; }
+  .issue-lines .po-table td:nth-child(2) { order:8; flex:1 0 100%; }
+  .issue-lines .po-table td[data-label]::before {
+    content:attr(data-label) ": ";
+    font-size:9px; font-weight:900; letter-spacing:.03em; text-transform:uppercase; color:#a294b8;
+  }
+  .issue-detail-foot { flex-direction:column; align-items:stretch; gap:8px; }
+  .issue-detail-foot .issue-note { width:100%; }
+  .issue-detail-foot .btn { width:100%; justify-content:center; height:40px; }
+
+  /* --- Quản lý tài khoản: bảng → thẻ --- */
+  .users-head { flex-wrap:wrap; gap:8px; }
+  .users-add { height:32px; padding:0 12px; font-size:12px; }
+  .users-table-wrap { padding:8px 10px; }
+  .users-table, .users-table tbody { display:block; width:100%; }
+  .users-table colgroup, .users-table thead { display:none; }
+  .users-table tbody tr {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; gap:7px 10px;
+    margin:0 0 8px; padding:11px 12px;
+    border:1px solid var(--line); border-radius:14px; background:#fff;
+    box-shadow:0 6px 16px -14px #6b4bb0;
+  }
+  .users-table tbody tr:last-child { margin-bottom:0; }
+  .users-table tbody tr[data-self=true] { background:#fffaf2; border-color:#ffe6c9; }
+  .users-table tbody td,
+  .users-table tbody tr:hover td,
+  .users-table tbody tr[data-self=true] td {
+    display:block; width:auto; padding:0; border:0; background:transparent;
+    white-space:normal; overflow:visible; text-overflow:clip;
+  }
+  .users-table tbody td:nth-child(1) { grid-column:1; grid-row:1; align-self:center; }
+  .users-table tbody td:nth-child(4) { grid-column:2; grid-row:1; justify-self:end; }
+  .users-table tbody td:nth-child(2) { grid-column:1 / -1; grid-row:2; }
+  .users-table tbody td:nth-child(3) { grid-column:1; grid-row:3; }
+  .users-table tbody td:nth-child(5) { grid-column:2; grid-row:3; justify-self:end; align-self:center; }
+  .users-table tbody td:nth-child(6) { grid-column:1; grid-row:4; align-self:center; }
+  .users-table tbody td:nth-child(7) { grid-column:2; grid-row:4; justify-self:end; }
+  .users-table tbody td[data-label]::before {
+    content:attr(data-label) ": ";
+    font-size:9px; font-weight:900; letter-spacing:.03em; text-transform:uppercase; color:#a294b8;
+  }
+  .users-actions .btn-icon { width:30px; height:30px; }
+
+  /* --- Sơ đồ kho: hai dãy kệ xếp dọc thành một cột, hết cảnh bị cắt nửa ô --- */
+  .wp-lanes, .wp-lanes[data-wh=F10] { grid-template-columns:minmax(0,1fr); gap:14px; }
+  .wp-aisle { display:none; }
+
+  /* --- Hộp cấu hình nhóm & dãy kệ --- */
+  .group-modal { width:calc(100vw - 16px); max-height:calc(100vh - 24px); border-radius:18px; }
+  .rack-modal,.set-modal { width:calc(100vw - 16px); }
+  .group-head { padding:13px 14px 10px; }
+  .group-head h2 { font-size:15px; }
+  .group-head p { font-size:11px; }
+  .set-tabs { width:auto; margin:0 14px; }
+  .set-tab { flex:1 1 0; padding:0 8px; font-size:11px; }
+  .group-search { margin:10px 14px 8px; }
+  .group-search input { height:38px; }
+  .group-list { margin:0 14px; max-height:none; }
+  .rack-scroll { padding:10px 14px; }
+  /* Chọn kho: nhãn một hàng, ba nút kho một hàng dưới — không còn chữ xuống dòng lệch. */
+  .rack-whs { flex-direction:column; align-items:stretch; gap:6px; }
+  .rack-whs .pk-whs { width:100%; margin:0; }
+  .rack-whs .pk-wh { flex:1 1 0; justify-content:center; padding:6px 8px; }
+  .group-picked { padding:8px 14px 4px; flex-direction:column; gap:4px; }
+  .group-picked-label { padding-top:0; }
+  .group-foot { padding:10px 14px 12px; gap:8px; }
+  .group-foot .btn { height:38px; padding:0 14px; font-size:12px; }
+  .group-foot-right { gap:8px; }
+
+  /* --- Hộp quét mã: nút to hơn cho dễ bấm --- */
+  .qscan .group-foot-right .btn { height:38px; }
+  .qscan .group-foot-right .btn.qscan-redo { flex:0 0 38px; width:38px; }
+  .qscan-manual input, .qscan-manual .btn { height:38px; }
+}
+
+/* Máy rất hẹp (iPhone SE…): bốn nút trạng thái phiếu vẫn nằm gọn một hàng. */
+@media (max-width:430px) {
+  .issue-page .issue-seg-btn { padding:0 8px; font-size:11px; gap:4px; }
+  .issue-page .issue-seg-btn b { min-width:16px; height:16px; font-size:9.5px; }
+}
+
+/* ============================================================
+   Bộ nút của hộp "Quét mã QR" và hộp "Lên kệ"
+   Lấy đúng kiểu nút đóng của hộp giá trị hàng tồn kho (.db-kpi-close): ô vuông bo góc
+   nhỏ, nền trắng viền mảnh, canh giữa với tiêu đề. Nút chính tím đặc một màu (không
+   loang hồng–tím), nút phụ nền trắng viền mảnh — không còn nút trắng viền xám trông
+   giống ô nhập liệu, cũng không còn nút chữ trần.
+   ============================================================ */
+
+/* Ô X: cùng cỡ, cùng kiểu với .db-kpi-close, canh giữa hàng tiêu đề cho khỏi lệch. */
+.qscan .group-head,
+.place-modal.is-wide > .group-head { align-items:center; }
+.group-modal .group-head .btn-icon,
+.place-modal.is-wide > .group-head .btn-icon {
+  width:24px; height:24px; padding:0;
+  border-radius:8px;
+  border:1px solid var(--line);
+  background:#fff; color:var(--muted);
+  box-shadow:none;
+}
+.group-modal .group-head .btn-icon:hover,
+.place-modal.is-wide > .group-head .btn-icon:hover {
+  background:#f7f0ff; border-color:var(--line); color:var(--ink);
+}
+.group-modal .group-head .btn-icon svg,
+.place-modal.is-wide > .group-head .btn-icon svg { width:13px; height:13px; }
+
+/* --- Hộp quét mã: hàng nút dưới --- */
+.qscan .group-foot-right .btn {
+  height:34px; padding:0 14px; border-radius:10px; font-size:12px;
+}
+.qscan .group-foot-right .btn.btn-primary {
+  border:0; background:#6d45d4; color:#fff;
+  box-shadow:0 6px 14px -10px #4b2aa8;
+}
+.qscan .group-foot-right .btn.btn-primary:not(:disabled):hover {
+  background:#5c34bd; transform:none; box-shadow:0 8px 16px -10px #4b2aa8;
+}
+.qscan .group-foot-right .btn.qscan-close {
+  background:#fff; border:1px solid #e6e0f0; color:#5f5570;
+}
+.qscan .group-foot-right .btn.qscan-close:hover {
+  background:#f7f0ff; border-color:#ddd0f5; color:var(--violet-ink);
+}
+/* "Quét lại": ô vuông chỉ icon, cùng cỡ nút đóng. */
+.qscan .group-foot-right .btn.qscan-redo {
+  width:34px; flex:0 0 34px; padding:0; justify-content:center;
+  border-color:transparent; background:#f0eafc; color:#6a48bd;
+}
+.qscan .group-foot-right .btn.qscan-redo:hover { background:#e4d6fb; color:#5735a8; }
+/* "Thêm ô, quét tiếp": nền tím nhạt, không viền. */
+.qscan .group-foot-right .btn.qscan-add {
+  border-color:transparent; background:#f0eafc; color:#5b34b8;
+}
+.qscan .group-foot-right .btn.qscan-add:hover:not(:disabled) { background:#e4d6fb; color:#4d2ba3; }
+.qscan .group-foot-right .btn.qscan-add:disabled { background:#f5f3f8; color:#a9a2b8; }
+/* Ô gõ mã + nút "Kiểm tra": cùng một màu tím đặc với nút chính. */
+.qscan-manual input { height:34px; border-radius:10px; }
+.qscan-manual .btn {
+  height:34px; padding:0 15px; border:0; border-radius:10px;
+  background:#6d45d4; color:#fff; font-size:12px;
+  box-shadow:0 6px 14px -10px #4b2aa8;
+}
+.qscan-manual .btn:not(:disabled):hover { background:#5c34bd; transform:none; }
+.qscan-manual .btn:disabled { opacity:.45; box-shadow:none; }
+
+/* --- Hộp Lên kệ: hàng nút dưới và hàng trên --- */
+.place-foot-btns .btn { height:36px; padding:0 16px; border-radius:10px; font-size:12.5px; }
+.place-foot-btns .btn.btn-primary {
+  padding:0 18px; border:0; background:#6d45d4; color:#fff;
+  box-shadow:0 6px 14px -10px #4b2aa8;
+}
+.place-foot-btns .btn.btn-primary:not(:disabled):hover {
+  background:#5c34bd; transform:none; box-shadow:0 8px 18px -10px #4b2aa8;
+}
+.place-foot-btns .btn.btn-primary:disabled { box-shadow:none; }
+.place-foot-btns .btn.btn-ghost {
+  padding:0 15px; background:#fff; border:1px solid #e6e0f0; color:#5f5570;
+}
+.place-foot-btns .btn.btn-ghost:not(:disabled):hover {
+  background:#f7f0ff; border-color:#ddd0f5; color:var(--violet-ink);
+}
+/* "Quét mã ô" là lối tắt hay dùng nên tô tím nhạt; "Gợi ý lại" là nút phụ nền trắng. */
+.pk-top-right .btn.pk-scan {
+  height:32px; padding:0 12px; border-radius:10px; font-size:11.5px;
+  border-color:transparent; background:#f0eafc; color:#5b34b8;
+}
+.pk-top-right .btn.pk-scan:not(:disabled):hover { background:#e4d6fb; color:#4d2ba3; }
+.pk-top-right .btn.pk-again {
+  height:32px; padding:0 12px; border-radius:10px; font-size:11.5px;
+  border:1px solid #e6e0f0; background:#fff; color:#5f5570;
+}
+.pk-top-right .btn.pk-again:not(:disabled):hover {
+  background:#f7f0ff; border-color:#ddd0f5; color:var(--violet-ink);
+}
+/* Bước đặt mức độ đầy: cùng bộ nút với bước xếp. */
+.pk-fillstep-foot .btn { height:36px; border-radius:10px; }
+.pk-fillstep-foot .btn.btn-primary {
+  border:0; background:#6d45d4; color:#fff; box-shadow:0 6px 14px -10px #4b2aa8;
+}
+.pk-fillstep-foot .btn.btn-primary:not(:disabled):hover { background:#5c34bd; transform:none; }
+.pk-fillstep-foot .btn.btn-ghost { background:#fff; border:1px solid #e6e0f0; color:#5f5570; }
+.pk-fillstep-foot .btn.btn-ghost:not(:disabled):hover {
+  background:#f7f0ff; border-color:#ddd0f5; color:var(--violet-ink);
+}
+
+/* --- Nút lọc trên đầu bảng PO: trước đây nền trắng viền xám nên trông như ô nhập liệu --- */
+.view-toggle {
+  height:30px; padding:0 12px; border-radius:9px;
+  border:1px solid transparent; background:#f2eef8; color:#5c5470; font-weight:700;
+}
+.view-toggle:hover { background:#e7e0f4; color:var(--violet-ink); }
+.view-toggle[aria-pressed=true] {
+  background:#6d45d4; border-color:#6d45d4; color:#fff;
+}
+.view-toggle[aria-pressed=true]:hover { background:#5c34bd; color:#fff; }
+.view-toggle[aria-pressed=true] .shelf-count { background:#ffffff3d; color:#fff; }
+.view-toggle.btn-export { background:#f0eafc; border-color:transparent; color:#5b34b8; }
+.view-toggle.btn-export:hover { background:#e4d6fb; color:#4d2ba3; }
+/* Nút quét mã trên header và trong bảng là CÙNG một việc: cho cùng một kiểu. */
+.view-toggle.qscan-open {
+  border-color:#6d45d4; background:#6d45d4;
+  box-shadow:0 6px 14px -10px #4b2aa8;
+}
+.view-toggle.qscan-open:hover { background:#5c34bd; transform:none; box-shadow:0 8px 16px -10px #4b2aa8; }
+
+/* Thanh cuộn của sơ đồ kệ: trước đây hiện một viên tròn tím nhỏ bên phải trông như
+   một nút lạ. Nay chỉ hiện khi rê chuột vào vùng sơ đồ, vẫn kéo được như thường. */
+.pk-map { scrollbar-color:transparent transparent; }
+.pk-map:hover { scrollbar-color:#dccbf2 transparent; }
+.pk-map::-webkit-scrollbar-thumb { background:transparent; }
+.pk-map:hover::-webkit-scrollbar-thumb { background:#dccbf2; }
+
+/* Điện thoại: ô kệ quá nhỏ, chữ % đè lên số thứ tự ô — thay bằng thanh đầy mảnh ở đáy ô. */
+.wp-slot-gauge { display:none; }
+@media (max-width:700px) {
+  .pk-map .wp-slot .wp-cap { display:none; }
+  .pk-map .wp-slot .wp-slot-gauge {
+    display:block;
+    position:absolute;
+    left:2px; right:2px; bottom:1.5px;
+    height:2.5px;
+    border-radius:999px;
+    background:#ffffff5c;
+    overflow:hidden;
+    pointer-events:none;
+  }
+  .pk-map .wp-slot .wp-slot-gauge:after {
+    content:'';
+    position:absolute;
+    inset:0 auto 0 0;
+    width:calc(var(--pct) * 1%);
+    border-radius:999px;
+    background:#fff;
+  }
+  .pk-map .wp-slot[data-pick=true] .wp-slot-gauge { background:#8a5a0033; }
+  .pk-map .wp-slot[data-pick=true] .wp-slot-gauge:after { background:#8a5a00; }
+  .pk-map .wp-slot[data-full=true] .wp-slot-gauge:after { background:#5b3f92; }
+}
+
+/* Điện thoại: hàng trên cho xuống dòng thay vì cắt chữ "còn … ô xếp được". */
+@media (max-width:700px) {
+  .pk-top-right { flex-wrap:wrap; row-gap:6px; }
+  .pk-top-right .btn.pk-scan, .pk-top-right .btn.pk-again { height:34px; padding:0 12px; }
+  .pk-free { margin-left:auto; }
+  .place-foot-btns .btn { height:38px; }
+  .place-foot-btns .btn.btn-ghost { flex:0 0 auto; }
+  /* Danh sách PO và sơ đồ kệ xếp dọc: trước đây vẫn ép hai cột (350px + phần còn lại)
+     nên trên điện thoại sơ đồ chỉ còn một dải hẹp và mép phải hộp bị cắt.
+     Mỗi khối cao theo nội dung (min-content) để khối trên không đè lên khối dưới. */
+  .pk-body { grid-template-columns:minmax(0,1fr); grid-auto-rows:min-content; overflow:auto; }
+  .pk-side { min-height:auto; border-right:0; border-bottom:1px solid var(--line); overflow:visible; }
+  .pk-map { min-height:auto; overflow:visible; }
+  /* Hộp quét mã: nút gọn, dồn về phải như trên máy tính — không kéo nút chính thành
+     một thanh dài hết khổ màn hình. Ô X to hơn một chút cho dễ bấm. */
+  .group-modal .group-head .btn-icon,
+  .place-modal.is-wide > .group-head .btn-icon { width:26px; height:26px; }
+  .qscan .group-foot-right { justify-content:flex-end; }
+  .qscan .group-foot-right .btn { flex:0 0 auto; height:36px; }
+  .qscan .group-foot-right .btn.qscan-redo { flex:0 0 36px; width:36px; }
+  .qscan-manual input, .qscan-manual .btn { height:36px; }
+}
+
+/* ============================================================
+   Lượt sửa theo phản hồi: nút quét mất chữ khi rê chuột, ô X lệch khỏi dòng
+   tiêu đề, thanh lên kệ bị cắt, danh sách PO và nút chuyển trang bị cắt.
+   ============================================================ */
+
+/* Nút quét mã nền tím đậm, nhưng chữ lại ăn theo kiểu nút lọc (chữ tím đậm)
+   nên rê chuột vào là chữ lẫn vào nền. Ép chữ trắng ở mọi trạng thái. */
+.view-toggle.qscan-open:hover { color:#fff; }
+.view-toggle.qscan-open:hover svg { color:#fff; }
+.table-head .qscan-inline:hover { background:#5c34bd; color:#fff; }
+.table-head .qscan-inline:hover svg { color:#fff; }
+
+/* Ô X: canh đúng dòng tiêu đề. Trước đây canh giữa cả khối đầu hộp — khối có
+   nhãn "BƯỚC 1/2" và dòng chú thích nên ô X bị trôi lên trên tiêu đề. */
+.qscan .group-head .btn-icon { align-self:flex-start; margin-top:0; }
+.place-modal.is-wide > .group-head .btn-icon { align-self:flex-start; margin-top:25px; }
+
+/* Nút "Cập nhật tồn kho" nay đứng trong dãy nút bên phải: cho cùng chiều cao với
+   các nút cạnh nó để hàng nút thẳng và đều. */
+.table-head-right .stock-open { height:30px; border-radius:9px; padding:0 12px; }
+
+/* Thanh thao tác khi đã tick PO: trước đây căn giữa bằng transform, nhưng hiệu ứng
+   hiện hình (pop-in) ghi đè đúng thuộc tính transform đó → thanh bị đẩy sang phải,
+   trên điện thoại tràn ra ngoài và bị cắt một nửa. Nay căn giữa bằng lề tự động. */
+.shelf-bar {
+  left:0;
+  right:0;
+  margin-inline:auto;
+  width:max-content;
+  max-width:calc(100% - 24px);
+  transform:none;
+}
+
+@media (max-width:700px) {
+  /* --- Thanh lên kệ: gọn lại để nằm trọn một hàng trong màn hình --- */
+  .shelf-bar {
+    bottom:52px;
+    max-width:calc(100% - 16px);
+    flex-wrap:wrap;
+    justify-content:center;
+    gap:6px;
+    padding:7px 9px;
+    border-radius:14px;
+  }
+  .shelf-bar-count { font-size:11.5px; }
+  .shelf-bar .shelf-btn { height:30px; padding:0 9px; font-size:11.5px; }
+
+  /* --- Danh sách PO: bớt cột mô tả mã (đã có trong chi tiết PO) và thu bề rộng
+         các cột còn lại để nhìn đủ ngay trên màn hình, không phải kéo ngang. --- */
+  .po-list-card .po-table .col-type { display:none; }
+  .po-list-card .table-scroll.force-all .po-table .col-type { display:table-cell; }
+  .po-list-card .po-table { font-size:11px; }
+  .po-list-card .po-table .col-check { width:24px; padding-left:7px!important; padding-right:2px!important; }
+  .po-list-card .po-table .col-po { width:112px; }
+  .po-list-card .po-table .col-item { width:98px; }
+  .po-list-card .po-table .col-status { width:64px; }
+  .po-list-card .po-table .col-qty { width:66px; }
+  .po-list-card .po-table thead th { padding:8px 6px; font-size:10.5px; }
+  .po-list-card .po-table td { padding:6px 6px; }
+  .po-list-card .po-table .badge { min-width:48px; padding:4px 4px 0; font-size:9.5px; }
+  /* Số PO là thứ cần đọc nhất: cho số ID xuống dòng dưới thay vì chiếm chỗ làm
+     số PO bị cắt còn "PO5GI26…". */
+  .po-list-card .cell-po .po-head { flex-wrap:wrap; row-gap:0; }
+  .po-list-card .cell-po .po-id { font-size:9px; }
+  .po-list-card .qty-cell { font-size:10.5px; }
+  .po-list-card .qty-unit { font-size:8.5px; }
+
+  /* --- Bảng cao vừa phần màn hình còn lại để hàng chuyển trang luôn thấy được.
+         Trước đây bảng chiếm 62% màn hình rồi "nuốt" thao tác cuộn, nên không
+         kéo xuống tới hàng chuyển trang được. --- */
+  .po-list-card .table-scroll {
+    max-height:calc(100vh - 330px);
+    max-height:min(62vh, calc(100dvh - 330px));
+    overscroll-behavior-y:auto;
+  }
+
+  /* --- Hàng cuối bảng: chữ và nút nhỏ lại, dồn về một hàng --- */
+  .po-list-card .table-foot { padding:6px 10px 7px; gap:4px 8px; font-size:11px; }
+  .po-list-card .foot-info { flex:1 1 100%; font-size:10.5px; }
+  .po-list-card .foot-right {
+    margin-left:0;
+    width:100%;
+    justify-content:space-between;
+    gap:4px;
+    flex-wrap:nowrap;
+  }
+  .po-list-card .foot-right .mini-select { height:26px; padding:0 4px; font-size:10.5px; }
+  .po-list-card .foot-right .page-btn { height:26px; padding:0 6px; }
+  .po-list-card .foot-right .page-index { padding:3px 6px; font-size:10.5px; }
+
+  /* Nút tồn kho trong bảng "Tùy chọn": cho đầy một ô như các nút khác. */
+  .table-head[data-opts="true"] .table-head-right > .stock-open {
+    width:100%;
+    height:34px;
+    justify-content:center;
+  }
+
+  /* Ô X trên điện thoại: cỡ 26 nên dịch khác một chút mới đúng dòng tiêu đề. */
+  .qscan .group-head .btn-icon { margin-top:-3px; }
+  .place-modal.is-wide > .group-head .btn-icon { margin-top:23px; }
+}

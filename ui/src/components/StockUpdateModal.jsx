@@ -31,6 +31,7 @@ import {
 import { api } from '../api.js';
 import { formatDate, formatNumber, formatUsd } from '../lib/format.js';
 import { useI18n } from '../lib/i18n.jsx';
+import { useGuest } from '../lib/guest.jsx';
 import { whLabel } from '../lib/warehouse.js';
 import {
   DOC_KIND_KEY,
@@ -59,6 +60,7 @@ const sameAsDoc = (row) => {
 
 export default function StockUpdateModal({ onClose, onConfigureRacks, initialNotifTab = '' }) {
   const { t } = useI18n();
+  const guest = useGuest();
   const [term, setTerm] = useState('');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -507,16 +509,19 @@ export default function StockUpdateModal({ onClose, onConfigureRacks, initialNot
           </div>
 
           <div className="stk-toolbar-right">
-            <button
-              type="button"
-              className="stk-btn"
-              onClick={exportList}
-              disabled={exporting || firstLoad}
-              title={t('stock.act.export')}
-            >
-              {exporting ? <Loader2 size={13} className="spin" /> : <Download size={13} />}
-              {exporting ? t('stock.export.busy') : t('stock.act.export')}
-            </button>
+            {/* Khách chỉ xem: không tải danh sách, cũng không nạp file lên. */}
+            {!guest && (
+              <button
+                type="button"
+                className="stk-btn"
+                onClick={exportList}
+                disabled={exporting || firstLoad}
+                title={t('stock.act.export')}
+              >
+                {exporting ? <Loader2 size={13} className="spin" /> : <Download size={13} />}
+                {exporting ? t('stock.export.busy') : t('stock.act.export')}
+              </button>
+            )}
             {deductCount + stCount > 0 && (
               <button
                 type="button"
@@ -529,10 +534,12 @@ export default function StockUpdateModal({ onClose, onConfigureRacks, initialNot
                 <span className="stk-count">{deductCount + stCount}</span>
               </button>
             )}
-            <button type="button" className="stk-btn" onClick={() => setPanel({ type: 'bulk' })}>
-              <FileSpreadsheet size={13} />
-              {t('stock.act.upload')}
-            </button>
+            {!guest && (
+              <button type="button" className="stk-btn" onClick={() => setPanel({ type: 'bulk' })}>
+                <FileSpreadsheet size={13} />
+                {t('stock.act.upload')}
+              </button>
+            )}
             <button
               type="button"
               className="view-toggle"
