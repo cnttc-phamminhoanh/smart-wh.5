@@ -4583,6 +4583,8 @@ html[data-guest="1"][data-away="1"] .po-modal-root {
 .wh-inspect[data-state='none'] { background:#f2f0f6; border-color:#e2dced; color:#6d6480; }
 .wh-inspect[data-state='waiting'] { background:#fff4e2; border-color:#f2d6a2; color:#96631a; }
 .wh-inspect[data-state='done'] { background:#e9f7ee; border-color:#b6e3c6; color:#1f7a44; }
+/* Hàng đã có phiếu nhập kho: trạng thái "Tồn kho" — xanh dương để khác trạng thái kiểm. */
+.wh-inspect[data-state='stock'] { background:#e8f3fb; border-color:#bfdff2; color:#12628c; }
 .wh-inspect-date { font-size:10.5px; font-weight:600; color:#9a8cab; }
 .wh-note-color {
   display:inline-flex;
@@ -12308,17 +12310,24 @@ button.pk-date:hover {
 .whd {
   left:50%;
   right:auto;
+  /* Canh GIỮA khung hình; chiều cao cố định nên đổi ô không nhảy lên/xuống —
+     nội dung dài thì cuộn bên trong (.whd-body). */
   top:50%;
   bottom:auto;
   transform:translate(-50%,-50%);
   width:min(720px,94vw);
-  max-height:min(84vh,760px);
+  height:min(72vh,620px);
+  max-height:calc(100vh - 24px);
   border:1px solid #fff;
   border-radius:20px;
   background:#fff;
   color-scheme:light;
   box-shadow:0 40px 90px -44px #3c1e5a99,0 0 0 1px #f3e9fb;
-  animation:whDrawerIn .18s ease-out;
+  /* Chỉ mờ dần, không dùng transform để không phá translate(-50%,-50%) khi chuyển ô. */
+  animation:whdSwap .16s ease-out;
+}
+@keyframes whdSwap {
+  from { opacity:.45; }
 }
 @media(prefers-reduced-motion:reduce) {
   .whd { animation:none; }
@@ -12402,7 +12411,7 @@ button.pk-date:hover {
 
 .whd-body {
   flex:1;
-  min-height:0;
+  min-height:170px;
   overflow:auto;
   display:flex;
   flex-direction:column;
@@ -12532,6 +12541,50 @@ button.pk-date:hover {
   padding:1px 5px;
 }
 .whd-date { margin-left:auto; padding-right:2px; font-size:10px; font-weight:700; color:#9a8cb0; font-variant-numeric:tabular-nums; }
+/* Loại kho của cả ô (dòng dưới tên ô): 101 / 122 / 154 / 306 */
+/* ---------- Dải chip các ô kệ cùng lô: một hàng cuộn ngang + nút ‹ › hai bên ---------- */
+.whd-rel { display:flex; align-items:center; gap:3px; margin-top:6px; min-width:0; }
+.whd-rel-strip {
+  display:flex; align-items:center; gap:4px;
+  min-width:0; flex:1;
+  overflow-x:auto; overflow-y:hidden;
+  scrollbar-width:none;
+  scroll-behavior:smooth;
+  padding:1px 0;
+}
+.whd-rel-strip::-webkit-scrollbar { display:none; }
+.whd-rel-nav {
+  flex:none; width:19px; height:19px; display:grid; place-items:center;
+  border:1px solid #e3dbf0; border-radius:999px; background:#fff; color:#7d6d97;
+  cursor:pointer; padding:0;
+  transition:background .14s ease,border-color .14s ease,color .14s ease,opacity .14s ease;
+}
+.whd-rel-nav:hover:not(:disabled) { background:#eef5ff; border-color:#bcd4f6; color:#2f6fd0; }
+.whd-rel-nav:disabled { opacity:.32; cursor:default; }
+.whd-rel-chip {
+  flex:none;
+  font-family:var(--mono); font-size:9.8px; font-weight:700;
+  border:1px solid #dfe6f2; background:#fff; color:#2f6fd0;
+  border-radius:6px; padding:0 5px; cursor:pointer;
+  transition:background .14s ease,border-color .14s ease,color .14s ease;
+}
+.whd-rel-chip:hover { background:#eef5ff; border-color:#bcd4f6; }
+.whd-rel-chip.is-on {
+  background:#2f6fd0; border-color:#2f6fd0; color:#fff; cursor:default;
+}
+/* Kho ERP của từng PO trong ô kệ (101/122/154/306) — tách màu với chip ID cho dễ đọc. */
+.whd-wh {
+  font-family:var(--mono);
+  font-size:9.6px;
+  font-weight:800;
+  letter-spacing:.01em;
+  color:#0f5f8a;
+  background:#e9f5fc;
+  border:1px solid #cbe7f6;
+  border-radius:6px;
+  padding:1px 6px;
+  white-space:nowrap;
+}
 .whd-date[data-future=true] {
   color:#0e7490;
   background:#e6f6fb;
@@ -12699,7 +12752,21 @@ button.pk-date:hover {
   box-shadow:0 8px 16px -10px #ff7aa8cc;
 }
 .whd-btn.is-primary:hover:not(:disabled) { transform:translateY(-1px); box-shadow:0 12px 22px -12px #ff7aa8e6; }
-.whd-btn:disabled { opacity:.45; cursor:not-allowed; box-shadow:none; }
+/* Nút đang khoá: tối + xám hẳn (bỏ gradient hồng) để nhìn là biết chưa bấm được. */
+.whd-btn:disabled,
+.whd-btn.is-primary:disabled {
+  background:#eae8f1;
+  border-color:#e0dcea;
+  color:#9a93ab;
+  opacity:1;
+  box-shadow:none;
+  transform:none;
+  filter:saturate(.15);
+  cursor:not-allowed;
+}
+.whd-btn:disabled svg { opacity:.72; }
+/* Nhãn nhỏ trong nút: số PO tồn kho được bỏ qua khi gửi yêu cầu. */
+.whd-btn-skip { font-size:10px; font-weight:700; font-style:normal; opacity:.72; }
 
 @media (max-width:640px) {
   .whd { width:96vw; max-height:88vh; }
@@ -15243,6 +15310,8 @@ button.pk-date:hover {
   white-space:nowrap;
 }
 .stk-toolbar {
+  position:relative;
+  z-index:2;
   display:flex;
   align-items:center;
   gap:8px;
@@ -15293,7 +15362,7 @@ button.pk-date:hover {
   color:var(--muted);
   margin-left:auto;
 }
-.stk-body { flex:1 1 auto; min-height:0; overflow:auto; padding:0 20px 6px; }
+.stk-body { position:relative; z-index:0; flex:1 1 auto; min-height:0; overflow:auto; padding:0 20px 6px; }
 .stk-table { width:100%; min-width:760px; border-collapse:collapse; font-size:12px; }
 .stk-table td:nth-child(2),
 .stk-table th:nth-child(2) { min-width:200px; max-width:250px; }
@@ -15336,7 +15405,7 @@ button.pk-date:hover {
   text-overflow:ellipsis;
   white-space:nowrap;
 }
-.stk-lot { font-family:var(--mono); font-size:11px; color:var(--ink-2); }
+.stk-lot { font-family:var(--mono); font-size:11px; font-weight:700; color:var(--ink); }
 /* Cột Lô: mã lô một dòng, mã style nằm dưới cho gọn cột. */
 .stk-table .stk-lot { white-space:nowrap; }
 .stk-table .stk-style {
@@ -15396,32 +15465,33 @@ button.pk-date:hover {
 }
 /* Ô "Số phiếu": số phiếu / số dòng + nhãn loại phiếu, lý do nhập nằm ngay dưới. */
 .stk-doc { display:flex; flex-direction:column; gap:2px; min-width:0; }
-.stk-doc-top { display:flex; align-items:center; gap:5px; min-width:0; }
 .stk-doc-no {
-  font-weight:700;
+  font-weight:600;
   font-size:12px;
   font-variant-numeric:tabular-nums;
-  color:var(--ink);
+  color:var(--ink-2);
   overflow:hidden;
   text-overflow:ellipsis;
   white-space:nowrap;
   max-width:170px;
 }
 .stk-doc-no.dim { color:var(--faint); font-weight:600; }
+/* Nhãn loại phiếu: nằm dưới số phiếu, chỉ là chữ nhỏ nhạt — không nền, không viền. */
 .stk-doc-kind {
-  flex:none;
-  padding:1px 6px;
-  border-radius:999px;
+  align-self:flex-start;
+  padding:0;
+  border-radius:0;
   font-size:10px;
   font-style:normal;
-  font-weight:800;
-  letter-spacing:.02em;
-  background:#f4f1f8;
-  color:var(--muted);
+  font-weight:600;
+  letter-spacing:0;
+  line-height:1.25;
+  background:none;
+  color:var(--faint);
 }
-.stk-doc-kind[data-kind="PO"] { background:var(--violet-soft); color:var(--violet-ink); }
-.stk-doc-kind[data-kind="NHẬP KHO"] { background:var(--sky-soft); color:var(--sky-ink); }
-.stk-doc-kind[data-kind="NHẬP KHÁC"] { background:var(--coral-soft); color:var(--coral-ink); }
+.stk-doc-kind[data-kind="PO"] { background:none; color:var(--violet-ink); opacity:.68; }
+.stk-doc-kind[data-kind="NHẬP KHO"] { background:none; color:var(--sky-ink); opacity:.68; }
+.stk-doc-kind[data-kind="NHẬP KHÁC"] { background:none; color:var(--coral-ink); opacity:.68; }
 .stk-doc-why {
   font-size:10.5px;
   font-style:normal;
@@ -15520,6 +15590,87 @@ button.pk-date:hover {
 }
 .stk-tab:hover { color:var(--ink-2); }
 .stk-tab.on { background:#fff; color:var(--brand-ink); box-shadow:0 2px 8px -6px #c93f74a6; }
+
+/* Lọc theo mã kho ERP (101 / 122 / 154 / 306…): một nút mở danh sách kho đang có hàng. */
+.stk-whfilter { position:relative; display:inline-flex; }
+.stk-whtrig {
+  height:26px;
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:0 8px 0 9px;
+  border:1px solid var(--line-strong);
+  border-radius:999px;
+  background:#fff;
+  color:var(--muted);
+  font-family:inherit;
+  font-size:11px;
+  font-weight:800;
+  cursor:pointer;
+  white-space:nowrap;
+}
+.stk-whtrig:hover { color:var(--ink-2); border-color:var(--brand-line, #e9c6d8); }
+.stk-whtrig.on {
+  background:var(--violet-soft);
+  border-color:transparent;
+  color:var(--violet-ink);
+  box-shadow:0 2px 8px -6px #6b4fa6a6;
+}
+.stk-whcaret { transition:transform .15s; }
+.stk-whcaret.on { transform:rotate(180deg); }
+.stk-whmenu {
+  position:absolute;
+  top:calc(100% + 6px);
+  left:0;
+  z-index:60;
+  width:250px;
+  max-height:290px;
+  overflow:auto;
+  padding:6px;
+  border:1px solid var(--line-strong);
+  border-radius:12px;
+  background:#fff;
+  box-shadow:0 18px 40px -22px #3b234a80;
+}
+.stk-whmenu-head {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding:3px 6px 7px;
+  font-size:10px;
+  font-weight:800;
+  letter-spacing:.06em;
+  text-transform:uppercase;
+  color:var(--muted);
+}
+.stk-whmenu-clear {
+  border:0;
+  background:none;
+  padding:0;
+  font-size:11px;
+  font-weight:700;
+  color:var(--brand-ink);
+  cursor:pointer;
+  text-transform:none;
+  letter-spacing:0;
+}
+.stk-whmenu-clear:disabled { color:var(--muted); opacity:.5; cursor:default; }
+.stk-whopt {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  padding:6px 7px;
+  border-radius:8px;
+  font-size:12px;
+  color:var(--ink-2);
+  cursor:pointer;
+}
+.stk-whopt:hover { background:#faf5fb; }
+.stk-whopt.on { background:var(--violet-soft); color:var(--violet-ink); }
+.stk-whopt input { accent-color:var(--brand-ink); margin:0; }
+.stk-whopt b { font-weight:700; }
+.stk-whopt i { margin-left:auto; font-style:normal; font-family:var(--mono); font-size:11px; color:var(--muted); }
 
 /* Lọc theo khu kệ F3 / F10 / F7 của kho thật. */
 .stk-frames { display:inline-flex; align-items:center; gap:4px; }
@@ -15904,7 +16055,7 @@ button.pk-date:hover {
   padding:14px 16px 10px;
   border-bottom:1px solid var(--line);
 }
-.stk-sheet-head h3 { margin:0; font-size:15px; font-weight:800; color:var(--ink); }
+.stk-sheet-head h3 { display:flex; align-items:center; gap:6px; margin:0; font-size:15px; font-weight:800; color:var(--ink); }
 .stk-sheet-head em {
   display:block;
   margin-top:3px;
@@ -16356,6 +16507,99 @@ button.pk-date:hover {
 .stk-up-sum .del { padding:3px 9px; border-radius:999px; background:#ffeef1; color:var(--coral-ink); }
 .stk-up-sum .err { padding:3px 9px; border-radius:999px; background:#fdf6dc; color:var(--lemon-ink); }
 
+/* Cột "Kết quả" hiện lý do ngay trên từng dòng: cho xuống dòng thay vì kéo rộng bảng. */
+.stk-up-table td:last-child { white-space:normal; min-width:190px; max-width:330px; }
+.stk-up-table td:last-child .stk-res { align-items:flex-start; line-height:1.35; text-align:left; }
+.stk-up-table td:last-child .stk-res svg { flex:none; margin-top:1px; }
+/* Ghi chú khi bảng xem trước bị cắt bớt số dòng. */
+.stk-up-more { display:block; margin:4px 0 0; font-size:11px; font-style:normal; color:var(--muted); }
+/* Nhóm mã hàng đang áp dụng — 1 dòng nhỏ dưới tiêu đề, không phải chip. */
+.stk-group-note { font-size:11px; font-style:normal; font-weight:600; color:var(--muted); }
+
+/* ===== Chờ chọn ô kệ để trừ tồn (DeductPanel) ===== */
+.stk-btn-warn { border-color:#f0c48a; background:#fff8ec; color:#8a5a12; }
+.stk-btn-warn:hover { background:#fdf0da; }
+.stk-count {
+  min-width:18px; height:18px; padding:0 5px; margin-left:2px;
+  display:inline-flex; align-items:center; justify-content:center;
+  border-radius:9px; background:#e4572e; color:#fff;
+  font-size:10.5px; font-weight:800;
+}
+.stk-ded {
+  border:1px solid var(--line); border-radius:14px;
+  background:#fff; padding:10px 12px; display:flex; flex-direction:column; gap:8px;
+}
+.stk-ded-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.stk-ded-name { font-size:11.5px; font-style:normal; color:var(--muted); }
+.stk-ded-nums { display:flex; gap:14px; flex-wrap:wrap; font-size:11.5px; color:var(--ink-2); }
+.stk-ded-nums b { font-size:12.5px; color:var(--ink); }
+.stk-ded-nums .need b { color:#c2410c; }
+.stk-ded-table { width:100%; border-collapse:collapse; font-size:12px; }
+.stk-ded-table th {
+  text-align:left; font-size:10.5px; font-weight:700; color:var(--muted);
+  text-transform:uppercase; letter-spacing:.03em; padding:4px 6px; border-bottom:1px solid var(--line);
+}
+.stk-ded-table td { padding:4px 6px; border-bottom:1px solid #f2eff6; vertical-align:middle; }
+.stk-ded-table tr:last-child td { border-bottom:none; }
+.stk-ded-table .num { text-align:right; font-variant-numeric:tabular-nums; }
+.stk-ded-table th.num { text-align:right; }
+.stk-ded-table th:nth-child(1) { width:32%; }
+.stk-ded-table th:nth-child(2), .stk-ded-table th:nth-child(4) { width:23%; }
+.stk-ded-table th:nth-child(3) { width:22%; }
+.stk-ded-table th i { font-style:normal; font-size:9px; font-weight:700; margin-left:4px; opacity:.65; }
+.stk-ded-table tr.pick { cursor:pointer; }
+.stk-ded-table tr.pick:hover td { background:#faf8ff; }
+.stk-ded-table tr.sel td { background:#f5f1ff; }
+.stk-ded-table tr.sel td:first-child { box-shadow:inset 3px 0 0 #8b74f0; }
+.stk-ded-table tr.dis { cursor:not-allowed; opacity:.45; }
+.stk-ded-table td b { font-weight:800; color:#b3521a; }
+.stk-ded-pick { display:inline-flex; align-items:center; justify-content:center; width:14px; height:14px; margin-right:6px; border:1px solid var(--line); border-radius:4px; background:#fff; vertical-align:-3px; color:#fff; }
+.stk-ded-table tr.sel .stk-ded-pick { background:#8b74f0; border-color:#8b74f0; }
+.stk-loc-code { font-family:var(--mono); font-size:11.5px; font-weight:700; color:var(--ink); }
+.stk-ded-foot { display:flex; align-items:center; gap:10px; }
+.stk-ded-foot em { font-size:11.5px; font-style:normal; font-weight:700; }
+.stk-ded-foot em.ok { color:#0f7b4f; }
+.stk-ded-foot em.warn { color:#b45309; }
+.stk-ded-foot .stk-btn { margin-left:auto; }
+
+/*
+ * Chờ xử lý (đang đọc file / đang ghi): chấm nhỏ nở ra từ tâm như pháo hoa.
+ * 12 chấm chia đều 12 hướng bằng --a, lệch nhịp 3 đợt bằng --d.
+ * Phủ mờ cả panel để người dùng không bấm nhầm trong lúc chờ.
+ */
+.stk-busy {
+  position:absolute; inset:0; z-index:6;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px;
+  border-radius:20px; background:rgba(255,255,255,.82); backdrop-filter:blur(1.5px);
+}
+.stk-busy em { font-size:12px; font-style:normal; font-weight:700; color:var(--ink-2); }
+.stk-burst {
+  position:relative; width:64px; height:64px;
+  display:grid; place-items:center; color:#7c5cff;
+}
+.stk-burst b {
+  width:8px; height:8px; border-radius:50%; background:currentColor;
+  animation:stk-burst-core 1.2s ease-in-out infinite;
+}
+.stk-burst i {
+  position:absolute; width:6px; height:6px; border-radius:50%;
+  background:currentColor; opacity:0;
+  animation:stk-burst-spark 1.2s ease-out infinite; animation-delay:var(--d,0s);
+}
+@keyframes stk-burst-spark {
+  0% { opacity:0; transform:rotate(var(--a)) translateY(0) scale(.4); }
+  12% { opacity:1; }
+  70% { opacity:.85; }
+  100% { opacity:0; transform:rotate(var(--a)) translateY(-26px) scale(1.1); }
+}
+@keyframes stk-burst-core {
+  0%, 100% { transform:scale(.75); opacity:.5; }
+  50% { transform:scale(1.3); opacity:1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stk-burst i, .stk-burst b { animation-duration:2.6s; }
+}
+
 /* Cột "Thay đổi": xanh = gán vào ô, đỏ gạch = gỡ khỏi ô */
 .stk-up-diff { display:flex; flex-wrap:wrap; gap:4px; white-space:normal; }
 .stk-loc.add { background:#e8f8f1; color:#116b52; border-color:#bfe9d9; }
@@ -16530,6 +16774,81 @@ button.pk-date:hover {
 /* Thẻ lệnh sản xuất: id nằm ngay sau số lệnh */
 .stk-d-temp i.id { margin-left:0; background:#eef3fd; color:#2f4a7d; }
 .stk-d-temp i.id + em { margin-left:auto; }
+/* ============================================================
+   Laptop 14": thanh công cụ bảng PO luôn nằm ĐÚNG 1 HÀNG.
+   Cụm chip lọc bên trái và cụm nút bên phải chia chung một hàng,
+   ô tìm kiếm co giãn theo bề ngang còn lại (không rớt xuống hàng 2).
+   Điện thoại (<=760px) vẫn giữ layout gói "Tùy chọn" như cũ.
+   ============================================================ */
+@media (min-width: 761px) {
+  .table-head { flex-wrap:nowrap; }
+  .table-title { flex:0 1 auto; min-width:0; flex-wrap:nowrap; }
+  .table-head-right { flex:0 1 auto; min-width:0; flex-wrap:nowrap; }
+  .tb-search { flex:1 1 220px; min-width:120px; }
+  .tb-search-input { width:100%; }
+  .table-head-right > .view-toggle,
+  .table-head-right > .tb-search-x { flex:0 0 auto; }
+  /* Chip nhóm mã: cắt bằng dấu ... thay vì đẩy cụm nút xuống hàng. */
+  .table-head .title-chips > .scan-chip { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+}
+@media (min-width: 761px) and (max-width: 1599px) {
+  .table-head { gap:6px; padding:6px 10px; }
+  .table-head-right { gap:5px; }
+  .table-head .view-toggle { padding:0 8px; font-size:11px; }
+  .table-head .title-chips { gap:5px; }
+  .tb-search-input { padding:0 24px; font-size:11px; }
+}
+.stk-ded-table th.act, .stk-ded-table td.act { width:34px; text-align:center; }
+/* ============================================================
+   Hàng đã lên kệ nhưng chưa rõ kho — khai kho cho từng ô
+   (panel StAssignPanel: một ô có thể khai nhiều kho)
+   ============================================================ */
+.stk-wh.unk { background:#fff3d6; border-color:#f2d9b0; color:#8a5b12; }
+.stk-unk-khos { display:flex; flex-wrap:wrap; gap:6px; margin:2px 0 6px; }
+.stk-unk-chip {
+  font-size:11px; font-weight:600; padding:1px 8px; border-radius:999px;
+  background:#fdeceb; border:1px solid #f2c9c6; color:#a3231d;
+}
+.stk-unk-chip.ok { background:#e6f6ec; border-color:#c6e8d5; color:#1f6b46; }
+.stk-unk-chip b { font-weight:800; }
+.stk-unk-cells { display:flex; flex-wrap:wrap; gap:8px; }
+.stk-unk-cell {
+  flex:1 1 240px; min-width:220px; border:1px solid var(--line); border-radius:10px;
+  padding:6px 8px; background:#fdfcff;
+}
+.stk-unk-cell-head { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:2px; }
+.stk-unk-cell-head em { font-style:normal; font-size:11px; color:#6b5a86; }
+.stk-unk-cell-head em.bad { color:#a3231d; font-weight:700; }
+.stk-unk-line { display:flex; align-items:center; gap:6px; margin-top:4px; }
+.stk-unk-sel {
+  height:26px; min-width:150px; max-width:210px; padding:0 4px; border-radius:8px; border:1px solid var(--line);
+  background:#faf8ff; font-size:11.5px; color:#4a3a66;
+}
+.stk-unk-num {
+  height:26px; width:104px; padding:0 6px; text-align:right; border-radius:8px;
+  border:1px solid var(--line-strong); background:#fff; font-size:11.5px; color:#2c2440;
+}
+.stk-unk-num:focus { outline:none; border-color:#2f6fd0; box-shadow:0 0 0 2px rgba(47,111,208,.14); }
+.stk-unk-add {
+  display:inline-flex; align-items:center; gap:4px; margin-top:5px; padding:2px 7px;
+  border-radius:999px; border:1px dashed var(--line-strong); background:#fff;
+  font-size:11px; color:#4a3a66; cursor:pointer;
+}
+.stk-unk-add:hover { border-color:#2f6fd0; color:#2f6fd0; }
+.stk-unk-warn { display:block; margin:3px 0 0 2px; font-style:normal; font-size:11px; color:#a3231d; }
+.stk-unk-num:disabled { background:#f4f2f8; color:#9a90ad; }
+.stk-unk-sel:disabled { opacity:.6; }
+.stk-notif-tabs { display:flex; gap:6px; padding:8px 16px 0; border-bottom:1px solid var(--line); }
+.stk-notif-tab {
+  display:inline-flex; align-items:center; gap:5px; padding:5px 10px; margin-bottom:-1px;
+  border:1px solid transparent; border-bottom-color:transparent; border-radius:9px 9px 0 0;
+  background:transparent; font-size:11.5px; font-weight:700; color:var(--muted); cursor:pointer;
+}
+.stk-notif-tab.on { background:#fff; border-color:var(--line); border-bottom-color:#fff; color:var(--ink); }
+.stk-notif-pane { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }
+.stk-notif-pane .stk-sheet { width:100%; height:100%; max-height:none; border-radius:0; box-shadow:none; animation:none; z-index:auto; }
+.stk-notif-pane .stk-sheet-head { display:none; }
+.stk-notif-pane .stk-sheet-body { padding:12px 16px; }
 
 /* ============================================================
    Hộp thoại & bảng trên điện thoại / iPad

@@ -4,8 +4,9 @@ import { fileURLToPath } from 'node:url';
 
 import { useDatabase } from './config.mjs';
 import { currentDataMode } from './data-mode.mjs';
-import { query } from './db.mjs';
+import { query, biQuery } from './db.mjs';
 import { inspectStates, inspectOf } from './inspection.mjs';
+import { closeStaleDeductTasks, saveDeductTask } from './deduct.mjs';
 
 /**
  * Kho F3 — sơ đồ kệ + hàng đang nằm trên từng ô kệ.
@@ -415,6 +416,15 @@ const rowToEntry = (row) => ({
   note: row.note ?? '',
   /* Số lô của dòng hàng — cột mới bên ERP, dòng cũ có thể chưa có. */
   lot: row.made_lot ?? '',
+  /* Kho ERP thật của dòng hàng (101/102/122/154/306) — hiện kèm từng PO trong ô kệ. */
+  st_no: row.st_no ?? '',
+  /* Số phiếu nhập kho: có số = hàng đã nhập kho chính thức (dòng lên kệ từ danh sách tồn kho)
+     nên không cần gửi yêu cầu nhập kho nữa, trạng thái hiển thị là "Tồn kho". */
+  pn_no: row.pn_no ?? '',
+  /* Dòng đi lên kệ TỪ DANH SÁCH TỒN KHO (khoá add_flag = 3 khi ghi, hoặc có số phiếu nhập kho).
+     Hàng đã nằm trong kho thì không bao giờ được gửi yêu cầu nhập kho chính thức nữa —
+     kể cả sau này mở lại nút, các dòng này vẫn khoá. */
+  stock: Number(row.add_flag) === 3 || !!(row.pn_no ?? ''),
   at: row.placed_at instanceof Date ? row.placed_at.toISOString() : row.placed_at,
   on: isoDay(row.placed_on) || isoDay(row.placed_at),
   by: row.placed_by ?? '',
@@ -427,7 +437,8 @@ const sqlSlots = async (rawWh) => {
   const lot = (await lotColReady()) ? ', made_lot' : '';
   const amt = (await usdColReady()) ? ', usd_amt' : '';
   const rows = await query(`
-    SELECT loc, entry_key, po_no, po_id, mat_no, mat_name, qty, unit, placed_at, ${onCol} AS placed_on, placed_by${detail}${lot}${amt}
+    SELECT loc, entry_key, po_no, po_id, mat_no, mat_name, qty, unit, placed_at, ${onCol} AS placed_on, placed_by,
+           st_no, pn_no${detail}${lot}${amt}, CASE WHEN ISNULL(add_flag, 0) = 3 THEN 3 ELSE 2 END AS add_flag
     FROM swh.wh_placements
     WHERE warehouse = @w
     ORDER BY loc, placed_at DESC`, { w: wh });
@@ -568,6 +579,9 @@ const sanitizeEntry = (raw, username, placedOn = '') => {
        xếp lên kệ luôn trống, còn dòng do SQL nạp sẵn thì có — nay ghi đủ cho đồng nhất. */
     pn_no: cleanText(entry.pn_no, 20),
     pn_id: numOrNull(entry.pn_id),
+    /* Nguồn dòng hàng: 'stock' = lấy từ danh sách tồn kho → ghi add_flag = 3 (khoá vĩnh viễn
+       nút yêu cầu nhập kho). Màn "Lên kệ" từ danh sách PO không gửi cờ này. */
+    src: entry.src === 'stock' ? 'stock' : '',
     usd_pri: numOrNull(entry.usd_pri),
     usd_amt: numOrNull(entry.usd_amt),
     rolls: asQty(entry.rolls),
@@ -637,6 +651,175 @@ const attachPoQty = async (slots) => {
   });
 };
 
+/* Quy tắc TIÊN QUYẾT (chủ kho chốt): chỉ "Tồn kho" khi lô đã có ĐƠN NHẬP KHO CHÍNH THỨC
+   bên ERP — phiếu nhận mua pur_in2 (hàng mua) hoặc phiếu nhập kho scm_in2 (TP/BTP) đã ghi sổ
+   (sheet_sta = '1'). Không có chứng từ nhập kho thì dù đang nằm trên kệ vẫn KHÔNG phải Tồn kho
+   (vẫn hiện trạng thái kiểm). Dòng lên kệ từ bảng "Cập nhật vị trí tồn kho" (add_flag = 3 /
+   có số phiếu) cũng tính là Tồn kho.
+   Tác dụng phụ có ích: dòng cũ thiếu số lô / st_no (lên kệ từ danh sách PO) được điền lại từ
+   chứng từ nhập kho + bi_stock nên khung chi tiết luôn hiện được "Kho …". */
+const INBOUND_TTL = 5 * 60 * 1000;
+let inboundAt = 0;
+const inboundLots = new Set();   // "mã hàng|số lô" đã có chứng từ nhập kho
+const inboundPos = new Map();    // "po_no|po_id" -> số lô trên chứng từ
+const stockLots = new Map();     // "mã hàng|số lô" -> st_no (lấy từ bi_stock, để điền st_no thiếu)
+/* Đã tra những mã hàng / số PO nào trong chu kỳ này. Mỗi lần mở sơ đồ chỉ hỏi ERP
+   những mã CHƯA tra, nên mở lại sơ đồ là gần như tức thì thay vì quét lại cả kho. */
+const askedMats = new Set();
+const askedPos = new Set();
+
+const escSql = (value) => `'${String(value).replace(/'/g, "''")}'`;
+
+const loadInboundDocs = async (mats, pos) => {
+  if (Date.now() - inboundAt > INBOUND_TTL) {
+    inboundAt = Date.now();
+    inboundLots.clear();
+    inboundPos.clear();
+    stockLots.clear();
+    askedMats.clear();
+    askedPos.clear();
+  }
+  const freshMats = [...mats].filter((mat) => !askedMats.has(mat));
+  const freshPos = [...pos].filter((po) => !askedPos.has(po));
+  if (!freshMats.length && !freshPos.length) return;
+  freshMats.forEach((mat) => askedMats.add(mat));
+  freshPos.forEach((po) => askedPos.add(po));
+  const matList = freshMats.map(escSql).join(',');
+  const poList = freshPos.map(escSql).join(',');
+  const pick = (rows) => {
+    (rows || []).forEach((row) => {
+      const mat = String(row.mat ?? '').trim();
+      const lot = String(row.lot ?? '').trim();
+      if (mat && lot) inboundLots.add(`${mat}|${lot}`);
+      const po = String(row.po_no ?? '').trim();
+      if (po && lot) inboundPos.set(`${po}|${String(row.po_id ?? '').trim()}`, lot);
+      const st = String(row.st_no ?? '').trim();
+      if (mat && lot && st) stockLots.set(`${mat}|${lot}`, st);
+    });
+  };
+
+  /* Ba câu dưới đây độc lập nhau (2 câu ERP + 1 câu BI) nên chạy song song:
+     trước đây chạy lần lượt nên mở sơ đồ phải chờ cộng dồn ~4 giây. */
+  const jobs = [];
+
+  /* 1) Phiếu nhận mua (pur_in2) — chứng từ nhập kho chính thức của hàng mua.
+        Tách 2 câu thay vì 1 câu JOIN + LTRIM: bọc LTRIM(RTRIM(goods_no)) làm SQL Server
+        không dùng được index nên mỗi lần mở sơ đồ phải quét cả bảng pur_in2 (~4 giây).
+        - theo mã hàng: lọc thẳng goods_no (dùng index) — đủ để biết lô đã có chứng từ.
+        - theo số PO trên kệ: đi từ pur_order2 (index theo sheet_no) sang pur_in2,
+          lấy thêm số lô của đúng PO đó cho các dòng cũ thiếu lô. */
+  if (matList) {
+    jobs.push((async () => {
+      try {
+        const rows = await query(`
+          SELECT LTRIM(RTRIM(goods_no)) AS mat,
+                 LTRIM(RTRIM(ISNULL(made_lot,''))) AS lot,
+                 CAST(NULL AS varchar(50)) AS po_no,
+                 CAST(NULL AS varchar(10)) AS po_id,
+                 CAST(NULL AS varchar(10)) AS st_no
+          FROM pur_in2 WITH (NOLOCK)
+          WHERE RTRIM(sheet_sta) = '1' AND goods_no IN (${matList})`);
+        pick(rows);
+      } catch {
+        /* ERP chậm/lỗi: bỏ qua, giữ trạng thái cũ. */
+      }
+    })());
+  }
+  if (poList) {
+    jobs.push((async () => {
+      try {
+        const rows = await query(`
+          SELECT LTRIM(RTRIM(b.goods_no)) AS mat,
+                 LTRIM(RTRIM(ISNULL(b.made_lot,''))) AS lot,
+                 o.sheet_no AS po_no,
+                 CAST(o.sheet_id AS varchar(10)) AS po_id,
+                 CAST(NULL AS varchar(10)) AS st_no
+          FROM pur_order2 o WITH (NOLOCK)
+          JOIN pur_in2 b WITH (NOLOCK) ON b.pur_no = o.sheet_no AND b.pur_id = o.sheet_id
+          WHERE o.sheet_no IN (${poList}) AND RTRIM(b.sheet_sta) = '1'`);
+        pick(rows);
+      } catch {
+        /* ERP chậm/lỗi: bỏ qua. */
+      }
+    })());
+  }
+
+  /* 2) Phiếu nhập kho (scm_in2) — chứng từ nhập kho chính thức của TP/BTP. */
+  if (matList) {
+    jobs.push((async () => {
+      try {
+        const rows = await query(`
+          SELECT LTRIM(RTRIM(goods_no)) AS mat,
+                 LTRIM(RTRIM(ISNULL(made_lot,''))) AS lot,
+                 CAST(NULL AS varchar(50)) AS po_no,
+                 CAST(NULL AS varchar(10)) AS po_id,
+                 CAST(NULL AS varchar(10)) AS st_no
+          FROM scm_in2 WITH (NOLOCK)
+          WHERE RTRIM(sheet_sta) = '1' AND LTRIM(RTRIM(goods_no)) IN (${matList})`);
+        pick(rows);
+      } catch {
+        /* Không đủ quyền/chậm: bỏ qua. */
+      }
+    })());
+  }
+
+  /* 3) bi_stock — chỉ dùng để biết st_no (kho) của lô, phục vụ điền st_no còn thiếu. */
+  if (matList) {
+    jobs.push((async () => {
+      try {
+        const rows = await biQuery(`
+          SELECT LTRIM(RTRIM(goods_no)) AS mat,
+                 LTRIM(RTRIM(ISNULL(made_lot,''))) AS lot,
+                 CAST(NULL AS varchar(50)) AS po_no,
+                 CAST(NULL AS varchar(10)) AS po_id,
+                 LTRIM(RTRIM(st_no)) AS st_no
+          FROM dbo.bi_stock WITH (NOLOCK)
+          WHERE end_qty > 0 AND goods_no IN (${matList})
+          GROUP BY LTRIM(RTRIM(goods_no)), LTRIM(RTRIM(ISNULL(made_lot,''))), LTRIM(RTRIM(st_no))`);
+        pick(rows);
+      } catch {
+        /* BI cũ không hỗ trợ OPENJSON hay lỗi mạng: bỏ qua. */
+      }
+    })());
+  }
+
+  await Promise.all(jobs);
+};
+
+const attachInbound = async (slots) => {
+  const list = Object.values(slots).flat();
+  if (!list.length) return;
+  const mats = new Set();
+  const pos = new Set();
+  list.forEach((entry) => {
+    const mat = String(entry.mat_no ?? '').trim();
+    if (mat) mats.add(mat);
+    const po = String(entry.po_no ?? '').trim();
+    if (po) pos.add(po);
+  });
+  await loadInboundDocs(mats, pos);
+
+  list.forEach((entry) => {
+    const mat = String(entry.mat_no ?? '').trim();
+    const po = String(entry.po_no ?? '').trim();
+    const key = `${po}|${String(entry.po_id ?? '').trim()}`;
+    let lot = String(entry.lot ?? '').trim();
+    /* Dòng cũ thiếu số lô: lấy lại đúng số lô trên chứng từ nhập kho của PO đó. */
+    if (!lot && inboundPos.has(key)) {
+      lot = inboundPos.get(key);
+      entry.lot = lot;
+    }
+    const own = Number(entry.add_flag) === 3 || Boolean(entry.pn_no);
+    if (own || (mat && lot && inboundLots.has(`${mat}|${lot}`))) {
+      entry.stock = true;
+    }
+    if (!entry.st_no) {
+      const st = stockLots.get(`${mat}|${lot}`);
+      if (st) entry.st_no = st;
+    }
+  });
+};
+
 /** Gắn trạng thái kiểm hàng (đơn tạm nhập T8) vào từng dòng hàng trong ô. */
 const attachInspect = async (slots) => {
   const list = Object.values(slots).flat();
@@ -675,10 +858,13 @@ export const getWarehouse = async (rawWh) => {
     /* Dọn dấu % còn sót ở ô trống trước khi đọc: ô trống thì mức đầy phải là 0.
        Nếu để nguyên, dấu 100% cũ sẽ "sống lại" ngay khi ô có hàng trở lại. */
     await sqlDropEmptyFill(wh);
-    slots = await sqlSlots(wh);
-    fill = await sqlFill(wh);
-    await attachPoQty(slots);
-    await attachInspect(slots);
+    /* Hai bảng khác nhau, đọc song song cho đỡ phải chờ hai lượt. */
+    [slots, fill] = await Promise.all([sqlSlots(wh), sqlFill(wh)]);
+    /* Lô đã có phiếu nhập kho chính thức trong ERP → trạng thái "Tồn kho" trên sơ đồ.
+       Chạy trước để điền số lô / số kho còn thiếu cho các dòng cũ. */
+    await attachInbound(slots);
+    /* Hai phần chú thích còn lại độc lập nhau: số lượng đặt của PO và trạng thái kiểm. */
+    await Promise.all([attachPoQty(slots), attachInspect(slots)]);
   } else {
     const store = readStore(wh);
     slots = {};
@@ -840,17 +1026,32 @@ export const placeEntries = async (rawWh, rawLoc, rawEntries, username = '', pla
         AND entry_key IN (SELECT value FROM OPENJSON(@keys))`,
     { w: wh, loc: code, keys: keysJson });
 
-    /* Dòng "chưa xếp kệ" (warehouse 'F', loc 'L') do SP prod_update_stock_wh_app nạp sẵn
-       cho đúng lô này thì bỏ đi — hàng đã có ô thật rồi, giữ lại là một lô thành hai dòng. */
+    /* Dòng "chưa xếp kệ" (warehouse 'F', loc 'L') của đúng lô này: TRỪ đúng phần vừa xếp
+       thay vì xoá cả dòng — vì một lô có thể chỉ được xếp một phần, phần còn lại vẫn
+       phải nằm trong danh sách "chưa xếp". Hết (<= 0) thì mới xoá. */
     if ((await lotColReady()) && (await stNoColReady())) {
       await query(`
-        DELETE p FROM swh.wh_placements p
-        INNER JOIN OPENJSON(@rows) WITH (
-          mat_no   varchar(120) '$.mat_no',
-          made_lot varchar(100) '$.lot',
-          st_no    varchar(10)  '$.st_no'
-        ) j ON j.mat_no = p.mat_no AND j.made_lot = p.made_lot AND j.st_no = RTRIM(p.st_no)
-        WHERE p.warehouse = 'F' AND p.loc = 'L'`,
+        ;WITH j AS (
+          SELECT mat_no, made_lot, st_no, SUM(ISNULL(qty, 0)) AS qty
+          FROM OPENJSON(@rows) WITH (
+            mat_no   varchar(120) '$.mat_no',
+            made_lot varchar(100) '$.lot',
+            st_no    varchar(10)  '$.st_no',
+            qty      decimal(18,3) '$.qty'
+          )
+          GROUP BY mat_no, made_lot, st_no
+        )
+        UPDATE p SET
+          p.qty = CAST(ROUND(p.qty - j.qty, 3) AS decimal(18,3)),
+          p.usd_amt = CASE WHEN p.usd_pri IS NULL THEN p.usd_amt
+                           ELSE CAST(ROUND(p.usd_pri * (p.qty - j.qty), 4) AS numeric(18,4)) END
+        FROM swh.wh_placements p
+        INNER JOIN j ON j.mat_no = p.mat_no AND j.made_lot = p.made_lot
+                    AND j.st_no = RTRIM(p.st_no)
+        WHERE p.warehouse = 'F' AND p.loc = 'L'
+          AND ISNULL(j.st_no, '') <> '';
+        DELETE FROM swh.wh_placements
+        WHERE warehouse = 'F' AND loc = 'L' AND ISNULL(qty, 0) <= 0.0005;`,
       { rows: rowsJson });
     }
 
@@ -891,7 +1092,10 @@ export const placeEntries = async (rawWh, rawLoc, rawEntries, username = '', pla
       await query(`
       INSERT INTO swh.wh_placements
         (warehouse, loc, entry_key, po_no, po_id, mat_no, mat_name, qty, unit, placed_by, placed_at${hasDate ? ', placed_on' : ''}${detailInsert}${lotInsert}${stInsert}, add_flag${docInsert})
-      SELECT @w, @loc, j.entry_key, j.po_no, j.po_id, j.mat_no, j.mat_name, j.qty, j.unit, @by, sysutcdatetime()${hasDate ? ', j.placed_on' : ''}${detailSelect}${lotSelect}${stSelect}, 2${docSelect}
+      SELECT @w, @loc, j.entry_key, j.po_no, j.po_id, j.mat_no, j.mat_name, j.qty, j.unit, @by, sysutcdatetime()${hasDate ? ', j.placed_on' : ''}${detailSelect}${lotSelect}${stSelect},
+             /* add_flag = 3: dòng đi từ danh sách tồn kho (hoặc đã có phiếu nhập kho) — khoá vĩnh viễn
+                nút "Yêu cầu nhập kho chính thức" cho dòng này. */
+             CASE WHEN ISNULL(j.pn_no, '') <> '' OR j.src = 'stock' THEN 3 ELSE 2 END${docSelect}
       FROM OPENJSON(@rows) WITH (
         entry_key varchar(200) '$.key',
         po_no     varchar(80)  '$.po_no',
@@ -900,7 +1104,9 @@ export const placeEntries = async (rawWh, rawLoc, rawEntries, username = '', pla
         mat_name  nvarchar(300) '$.mat_name',
         qty       decimal(18,3) '$.qty',
         unit      varchar(20)  '$.unit',
-        placed_on date         '$.on'${detailJson}${lotJson}${stJson}${docJson}
+        placed_on date         '$.on',
+        /* 'stock' = dòng lấy từ danh sách tồn kho (xem add_flag = 3). */
+        src       varchar(10)  '$.src'${detailJson}${lotJson}${stJson}${docJson}
       ) j`,
       { w: wh, loc: code, rows: rowsJson, by: cleanText(username, 60) });
     } catch (error) {
@@ -1026,10 +1232,62 @@ export const syncPlacements = async (rows = []) => {
       usd_pri   numeric(18,6) '$.usd_pri',
       usd_amt   numeric(18,4) '$.usd_amt'
     ) j ON j.mat_no = w.mat_no AND j.made_lot = w.made_lot AND j.st_no = RTRIM(w.st_no)
-    WHERE w.warehouse = 'F' AND w.loc = 'L'`,
+    WHERE w.warehouse = 'F' AND w.loc = 'L'
+      /* Lô đã nằm trên kệ thì dòng "chưa xếp" KHÔNG được gán = end_qty nữa:
+         phần còn lại do bước 3 tính (end_qty − tổng đang trên kệ). */
+      AND NOT EXISTS (
+        SELECT 1 FROM swh.wh_placements c
+        WHERE c.warehouse <> 'F'
+          AND c.mat_no = w.mat_no AND c.made_lot = w.made_lot AND RTRIM(c.st_no) = RTRIM(w.st_no))`,
   { rows: json });
 
-  /* 2) Lô đã xếp kệ: giữ tỷ lệ chia giữa các ô, tổng luôn bằng tồn mới (không nhân đôi). */
+  /*
+   * 2) Lô đang nằm ở NHIỀU ô kệ mà tồn mới ÍT hơn tổng đang xếp: không tự đoán phải
+   * trừ ô nào (chia lại theo tỷ lệ là đoán). Giữ nguyên số trên kệ và ghi một việc
+   * chờ để thủ kho chọn ô — xem `deduct.mjs`.
+   */
+  const held = await query(`
+    SELECT p.mat_no AS mat, p.made_lot AS lot, RTRIM(p.st_no) AS st,
+           SUM(p.qty) AS sum_qty, MAX(j.qty) AS new_qty
+    FROM swh.wh_placements p
+    INNER JOIN OPENJSON(@rows) WITH (
+      mat_no    varchar(120) '$.mat_no',
+      made_lot  varchar(100) '$.made_lot',
+      st_no     varchar(10)  '$.st_no',
+      qty       decimal(18,3) '$.qty'
+    ) j ON j.mat_no = p.mat_no AND j.made_lot = p.made_lot AND j.st_no = RTRIM(p.st_no)
+    WHERE p.warehouse <> 'F'
+    GROUP BY p.mat_no, p.made_lot, RTRIM(p.st_no)
+    HAVING COUNT(*) > 1 AND SUM(p.qty) > MAX(j.qty) + 0.0005`,
+  { rows: json });
+
+  /* Lô nào đang chờ chọn ô thì bỏ qua bước chia lại bên dưới. */
+  const hold = [];
+  for (const lot of held) {
+    const cells = await query(`
+      SELECT loc, qty FROM swh.wh_placements
+      WHERE mat_no = @mat AND made_lot = @lot AND RTRIM(st_no) = @st AND warehouse <> 'F'
+      ORDER BY qty DESC, loc`,
+    { mat: lot.mat, lot: lot.lot, st: lot.st });
+    const meta = payload.find((row) => row.mat_no === lot.mat && row.made_lot === lot.lot && row.st_no === lot.st);
+    hold.push({ mat: lot.mat, lot: lot.lot, st: lot.st });
+    await saveDeductTask({
+      st: lot.st,
+      mat: lot.mat,
+      name: meta?.mat_name ?? '',
+      lot: lot.lot,
+      unit: meta?.unit ?? '',
+      qty: Number(lot.new_qty) || 0,
+      sum: Number(lot.sum_qty) || 0,
+      cells: cells.map((cell) => ({ loc: cell.loc, qty: Number(cell.qty) || 0 })),
+    });
+  }
+  const holdJson = JSON.stringify(hold);
+  /* Việc nào không còn đúng nữa (tồn khớp lại, lô đã về 1 ô, lô hết) thì đóng luôn. */
+  await closeStaleDeductTasks(hold);
+
+  /* 3) Lô đã xếp kệ: giữ tỷ lệ chia giữa các ô, tổng luôn bằng tồn mới (không nhân đôi).
+     Lô đang có việc chờ chọn ô thì không chia lại. */
   if (await docColsReady()) {
     await query(`
       ;WITH t AS (
@@ -1046,6 +1304,13 @@ export const syncPlacements = async (rows = []) => {
           usd_pri   numeric(18,6) '$.usd_pri'
         ) j ON j.mat_no = p.mat_no AND j.made_lot = p.made_lot AND j.st_no = RTRIM(p.st_no)
         WHERE p.warehouse <> 'F'
+          AND NOT EXISTS (
+            SELECT 1 FROM OPENJSON(@hold) WITH (
+              mat_no    varchar(120) '$.mat',
+              made_lot  varchar(100) '$.lot',
+              st_no     varchar(10)  '$.st'
+            ) h
+            WHERE h.mat_no = p.mat_no AND h.made_lot = p.made_lot AND h.st_no = RTRIM(p.st_no))
       )
       UPDATE p SET
         p.qty = CAST(ROUND(t.lot_qty * t.old_qty / NULLIF(t.sum_qty, 0), 3) AS decimal(18,3)),
@@ -1053,18 +1318,16 @@ export const syncPlacements = async (rows = []) => {
         p.usd_amt = CAST(ROUND(t.lot_pri * (t.lot_qty * t.old_qty / NULLIF(t.sum_qty, 0)), 4) AS decimal(18,4))
       FROM swh.wh_placements p
       INNER JOIN t ON t.warehouse = p.warehouse AND t.loc = p.loc
-                  AND t.entry_key = p.entry_key AND t.made_lot = p.made_lot AND t.st_no = p.st_no`,
-    { rows: json });
+                  AND t.entry_key = p.entry_key AND t.made_lot = p.made_lot AND t.st_no = p.st_no
+      /* Lô lệch tồn (tăng hay giảm) thì chia lại theo tỷ lệ đang xếp, tổng luôn = tồn mới. */
+      WHERE ABS(t.sum_qty - t.lot_qty) > 0.0005`,
+    { rows: json, hold: holdJson });
   }
 
-  /* 3) Lô đã có ô thật thì không giữ dòng seed nữa (một lô chỉ một nơi ghi). */
+  /* Dòng "chưa xếp" còn 0 thì bỏ (đã gán đủ lên kệ). */
   await query(`
     DELETE w FROM swh.wh_placements w
-    WHERE w.warehouse = 'F' AND w.loc = 'L'
-      AND EXISTS (
-        SELECT 1 FROM swh.wh_placements p
-        WHERE p.mat_no = w.mat_no AND p.made_lot = w.made_lot AND p.st_no = w.st_no
-          AND p.warehouse <> 'F')`);
+    WHERE w.warehouse = 'F' AND w.loc = 'L' AND ISNULL(w.qty, 0) <= 0.0005`);
 
   const hasAmt = await docColsReady();
   await query(`
@@ -1212,7 +1475,9 @@ const slotRows = async (wh, loc) => {
   const amt = (await usdColReady()) ? ', usd_amt' : '';
   const rows = await query(`
     SELECT loc, entry_key, po_no, po_id, mat_no, mat_name, qty, unit, placed_at,
-           ${onCol} AS placed_on, placed_by${detail}${lot}${amt}
+           ${onCol} AS placed_on, placed_by${detail}${lot}${amt},
+           CASE WHEN ISNULL(add_flag, 0) = 3 THEN 3 ELSE 2 END AS add_flag,
+           ISNULL(pn_no, '') AS pn_no, ISNULL(st_no, '') AS st_no
     FROM swh.wh_placements
     WHERE warehouse = @w AND loc = @loc
     ORDER BY placed_at DESC`, { w: wh, loc });
@@ -1298,6 +1563,50 @@ export const moveEntry = async (rawWh, rawFrom, rawTo, rawKey) => {
   writeStore(wh, slots, store.fill);
   return { from, to, fromItems: left, toItems: slots[to], moved: 1 };
 };
+
+/**
+ * MỌI ô kệ đang giữ CÙNG MỘT LÔ (mã hàng + số lô), tính cả 3 khu F3/F7/F10.
+ * Dùng cho dải chip "cùng lô" trong chi tiết ô kệ: bấm một chip là mở ô đó.
+ */
+export const lotSlots = async ({ matNo, lot, limit = 50 } = {}) => {
+  const mat = cleanText(matNo, 120);
+  const madeLot = cleanText(lot, 100);
+  const cap = Math.min(Math.max(Number(limit) || 50, 1), 200);
+  if (!mat || !madeLot) return { total: 0, qty: 0, unit: '', items: [] };
+
+  let rows = [];
+  if (await tablesReady()) {
+    rows = await query(`
+      SELECT warehouse AS wh, loc,
+             SUM(ISNULL(qty, 0)) AS qty,
+             MAX(ISNULL(unit, '')) AS unit,
+             MAX(ISNULL(st_no, '')) AS st_no,
+             MAX(placed_at) AS at,
+             COUNT(*) AS lines
+      FROM swh.wh_placements
+      WHERE warehouse IN ('F3', 'F7', 'F10')
+        AND mat_no = @mat AND ISNULL(made_lot, '') = @lot
+      GROUP BY warehouse, loc
+      ORDER BY warehouse, loc`, { mat, lot: madeLot });
+  }
+
+  const items = rows.map((row) => ({
+    wh: row.wh,
+    loc: row.loc,
+    qty: Number(row.qty) || 0,
+    unit: row.unit || '',
+    st_no: row.st_no || '',
+    on: isoDay(row.at) || '',
+    lines: Number(row.lines) || 0,
+  }));
+  return {
+    total: items.length,
+    qty: items.reduce((sum, item) => sum + item.qty, 0),
+    unit: items.find((item) => item.unit)?.unit ?? '',
+    items: items.slice(0, cap),
+  };
+};
+
 
 /** Vị trí kệ của từng PO, dùng để hiện cạnh số PO trong bảng. */
 /* key -> danh sách mọi ô kệ mà PO đang nằm (một PO có thể chia nhiều ô),

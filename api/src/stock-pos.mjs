@@ -1,4 +1,4 @@
-import { biQuery } from './db.mjs';
+import { biQuery, query as erpQuery } from './db.mjs';
 import { placedCellIndex } from './warehouse.mjs';
 import { STOCK_POS_SQL } from './sql-stock-pos.mjs';
 
@@ -72,6 +72,29 @@ const totalsOf = (rows) => {
     usd += row.usd;
   });
   return { lots: rows.length, qty, usd: Math.round(usd * 100) / 100 };
+};
+
+/**
+ * Nhóm mã hàng (bas_goods_type) → danh sách mã thuộc nhóm, để bảng "Cập nhật vị trí
+ * tồn kho" chỉ hiện hàng trong nhóm mà tài khoản đã đăng ký. Một nhóm có thể vài nghìn
+ * mã (F11 ≈ 6.800) nên cache lại 10 phút, không hỏi ERP mỗi lần chuyển trang.
+ */
+const groupCache = new Map();
+
+const matsOfGroups = async (groups) => {
+  const key = groups.join(',');
+  const hit = groupCache.get(key);
+  if (hit && Date.now() - hit.at < TTL) return hit.mats;
+  const list = groups.map((code) => `'${String(code).replace(/'/g, "''")}'`).join(', ');
+  const rows = await erpQuery(`
+    SELECT g.goods_no AS mat
+    FROM bas_goods g WITH (NOLOCK)
+    WHERE g.goods_type IN (${list})`);
+  const mats = new Set((rows ?? [])
+    .map((row) => String(row.mat ?? '').trim().toUpperCase())
+    .filter(Boolean));
+  groupCache.set(key, { at: Date.now(), mats });
+  return mats;
 };
 
 const fetchRows = async () => {
@@ -150,6 +173,28 @@ const framesOfRow = (row) => {
   return out;
 };
 
+/** Các mã kho ERP của một dòng (một lô có thể nằm nhiều kho: "101,122"). */
+const whCodesOf = (row) => String(row.wh ?? '')
+  .split(',')
+  .map((code) => code.trim())
+  .filter(Boolean);
+
+/** Danh sách kho đang có hàng trong tập đã lọc + số lô của từng kho. */
+const whStatsOf = (rows) => {
+  const byCode = new Map();
+  rows.forEach((row) => {
+    const name = String(row.whName ?? '').trim();
+    whCodesOf(row).forEach((code) => {
+      const item = byCode.get(code) ?? { code, name, lots: 0 };
+      if (!item.name) item.name = name;
+      item.lots += 1;
+      byCode.set(code, item);
+    });
+  });
+  return Array.from(byCode.values())
+    .sort((a, b) => Number(a.code) - Number(b.code) || a.code.localeCompare(b.code));
+};
+
 /**
  * Đếm "đã gán kệ" / "chưa gán kệ" trên TOÀN BỘ tập đã lọc (không phải 1 trang),
  * để hai tab và các chip thống kê luôn khớp với bảng thật swh.wh_placements.
@@ -179,7 +224,7 @@ const statsOf = (rows, index) => {
  * "Đã gán kệ" là thấy đủ số dòng như con số trên tab, không phụ thuộc trang đang xem.
  */
 export const getStockPositions = async ({
-  q = '', page = 1, pageSize = 50, tab = '', frames = '', timeoutMs = 90000,
+  q = '', page = 1, pageSize = 50, tab = '', frames = '', whs = '', groups = [], timeoutMs = 90000,
 } = {}) => {
   const { rows } = await ensureCache({ timeoutMs });
   const needle = String(q).trim().toLowerCase();
@@ -193,6 +238,18 @@ export const getStockPositions = async ({
     filtered = filtered.filter((row) => {
       const own = framesOfRow(row);
       return wantFrames.some((frame) => own.has(frame));
+    });
+  }
+
+  /* Nhóm mã hàng của tài khoản (bas_goods_type): chỉ giữ lô thuộc nhóm đã đăng ký.
+     Mã chưa có trong bảng nhóm thì so theo tiền tố để không bị mất hàng oan. */
+  const wantGroups = groups.map((item) => String(item || '').trim().toUpperCase()).filter(Boolean);
+  if (wantGroups.length) {
+    const mats = await matsOfGroups(wantGroups).catch(() => null);
+    filtered = filtered.filter((row) => {
+      const mat = String(row.matNo || '').toUpperCase();
+      if (mats && mats.has(mat)) return true;
+      return wantGroups.some((code) => mat.startsWith(code));
     });
   }
 
@@ -213,6 +270,18 @@ export const getStockPositions = async ({
     filtered = filtered.filter((row) => isPlaced(row) === want);
   }
 
+  /* Số lô theo từng kho (101 / 122 / 154 / 306 …) là nguồn cho ô chọn kho trên thanh công cụ,
+     nên chỉ tính SAU khi đã lọc nhóm mã hàng + trạng thái chưa gán kệ: kho nào không còn
+     dòng nào trong bảng thì không hiện trong ô chọn. Tính trước bước lọc theo kho để
+     con số không nhảy khi tick/bỏ tick. */
+  const whStats = whStatsOf(filtered);
+
+  const wantWhs = String(whs).split(',').map((item) => item.trim()).filter(Boolean);
+  if (wantWhs.length) {
+    const keep = new Set(wantWhs);
+    filtered = filtered.filter((row) => whCodesOf(row).some((code) => keep.has(code)));
+  }
+
   const size = Math.min(Math.max(Number(pageSize) || 50, 10), 200);
   const total = filtered.length;
   const pages = Math.max(1, Math.ceil(total / size));
@@ -227,6 +296,7 @@ export const getStockPositions = async ({
     pageSize: size,
     totals: totalsOf(filtered),
     stats,
+    whStats,
     rows: filtered.slice(start, start + size),
   };
 };

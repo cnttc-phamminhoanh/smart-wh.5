@@ -208,17 +208,37 @@ export const api = {
    * Bảng "Cập nhật vị trí tồn kho": tồn theo lô của 13 kho, kèm số phiếu (PO ưu tiên),
    * lý do nhập và ngày nhập kho. Máy chủ giữ kết quả 10 phút nên gọi lại rất nhanh.
    */
-  stockPositions: ({ q = '', page = 1, pageSize = 50, tab = '', frames = '' } = {}, signal) => {
+  stockPositions: ({ q = '', page = 1, pageSize = 50, tab = '', frames = '', whs = '' } = {}, signal) => {
     const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
     if (q) params.set('q', q);
     /* Máy chủ lọc theo tab (đã/chưa gán kệ) và khu kệ (F3/F10/F7) trước khi cắt trang. */
     if (tab) params.set('tab', tab);
     if (frames) params.set('frames', frames);
+    /* Lọc theo mã kho ERP (101/122/154/306…) — nhiều kho thì ngăn bằng dấu phẩy. */
+    if (whs) params.set('whs', whs);
     return request(`/api/stock/positions?${params.toString()}`, { signal });
   },
 
   /** Vị trí kệ thật: `entry_key → [mã ô…]` của cả F3/F7/F10 (để biết lô nào đã lên kệ). */
   stockPlacements: (signal) => request('/api/stock/placements', { signal }),
+
+  /** Việc chờ chọn ô kệ để trừ tồn (lô nằm nhiều ô, tồn giảm) — hộp thông báo của màn cập nhật tồn. */
+  stockDeductTasks: (signal) => request('/api/stock/deduct-tasks', { signal }),
+
+  /** Chốt việc: trừ đúng các ô đã chọn. `picks` = [{ loc, qty }]. */
+  resolveDeductTask: ({ id, picks }) => request(`/api/stock/deduct-tasks/${id}/resolve`, {
+    method: 'POST',
+    body: JSON.stringify({ picks }),
+  }),
+
+  /** Lô đã lên kệ mà chưa ghi kho (nhập chính thức tách 101/122) — chờ thủ kho khai ô × kho. */
+  stockStTasks: (signal) => request('/api/stock/st-tasks', { signal }),
+
+  /** Chốt việc: ghi kho cho từng ô. `picks` = [{ loc, st, qty }]. */
+  resolveStTask: ({ mat, lot, picks }) => request('/api/stock/st-tasks/resolve', {
+    method: 'POST',
+    body: JSON.stringify({ mat, lot, picks }),
+  }),
 
   /** Số đơn tạm nhập T8 của một lô (chỉ NPL mới có) — dùng cho hộp chi tiết. */
   stockTempReceipt: ({ mat = '', lot = '' } = {}, signal) => {
@@ -238,6 +258,10 @@ export const api = {
 
   /** Đồng bộ tồn kho vào bảng vị trí kệ: có rồi thì cập nhật, chưa có thì thêm, hết tồn thì xoá. */
   stockSync: () => request('/api/stock/sync', { method: 'POST', body: '{}' }),
+
+  /** Mọi ô kệ đang giữ cùng một lô (mã + số lô), cả F3/F7/F10 — dải chip "cùng lô". */
+  lotSlots: ({ mat, lot }) =>
+    request(`/api/warehouse/lot-slots?mat=${encodeURIComponent(mat || '')}&lot=${encodeURIComponent(lot || '')}`),
 
   /** Xếp PO lên ô kệ. `on` = ngày lên kệ thực tế (yyyy-mm-dd), bỏ trống thì máy chủ lấy hôm nay. */
   placeOnShelf: (wh, loc, entries, on) =>

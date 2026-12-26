@@ -78,6 +78,10 @@ export default function PoListPage({
   const [targetLocs, setTargetLocs] = useState([]);
   /* Trang nổi "Cập nhật tồn kho": mở từ nút cạnh tiêu đề danh sách PO. */
   const [stockOpen, setStockOpen] = useState(false);
+  /* Tab cần mở sẵn trong cửa "Thông báo kho" (bấm thông báo trên header thì vào đúng tab). */
+  const [stockModalTab, setStockModalTab] = useState('');
+  /* Số việc tồn kho đang chờ: chọn ô kệ để trừ tồn / khai kho cho lô đã lên kệ. */
+  const [stockNotif, setStockNotif] = useState({ ded: 0, st: 0 });
   /* Sau khi xếp hàng xong: chuyển sang sơ đồ kho và mở đúng ô vừa xếp để đặt mức đầy. */
   const [focus, setFocus] = useState(null);
   const [view, setView] = useState('db');
@@ -179,6 +183,31 @@ export default function PoListPage({
       clearInterval(timer);
     };
   }, [reloadToken, view]);
+
+  /* Việc tồn kho đang chờ thủ kho xử lý: đếm sẵn để hộp thông báo trên header cũng báo.
+     Làm mới mỗi phút, khi quay lại tab, và sau khi đóng trang tồn kho (vừa xử lý xong). */
+  useEffect(() => {
+    if (user?.role === 'guest') return undefined;
+    const controller = new AbortController();
+    const tick = () => {
+      Promise.all([
+        api.stockDeductTasks(controller.signal).catch(() => null),
+        api.stockStTasks(controller.signal).catch(() => null),
+      ]).then(([ded, st]) => {
+        if (controller.signal.aborted) return;
+        setStockNotif({ ded: Number(ded?.total) || 0, st: Number(st?.total) || 0 });
+      });
+    };
+    tick();
+    const timer = setInterval(tick, 60000);
+    const onFocus = () => tick();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [user?.role, reloadToken, view, stockOpen]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -469,6 +498,11 @@ export default function PoListPage({
           shelfCount={shelfLocs.size}
           rackCount={myRacks.length}
           issueCount={issueCount}
+          stockNotif={stockNotif}
+          onOpenStockNotif={(tab) => {
+            setStockModalTab(tab || '');
+            setStockOpen(true);
+          }}
           onOpenWarehouse={showWarehouse}
           onOpenList={showList}
           onOpenIssues={showIssues}
@@ -599,7 +633,11 @@ export default function PoListPage({
       {/* Tồn kho: trang nổi trên nền danh sách PO, đóng bằng X / Esc là quay lại danh sách. */}
       {stockOpen && (
         <StockUpdateModal
-          onClose={() => setStockOpen(false)}
+          initialNotifTab={stockModalTab}
+          onClose={() => {
+            setStockOpen(false);
+            setStockModalTab('');
+          }}
           onConfigureRacks={() => {
             setStockOpen(false);
             setSettings('racks');
