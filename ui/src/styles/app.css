@@ -17046,24 +17046,38 @@ button.pk-date:hover {
   .shelf-bar .shelf-btn { height:30px; padding:0 9px; font-size:11.5px; }
 
   /* --- Danh sách PO: bớt cột mô tả mã (đã có trong chi tiết PO) và thu bề rộng
-         các cột còn lại để nhìn đủ ngay trên màn hình, không phải kéo ngang. --- */
+         các cột còn lại để nhìn đủ ngay trên màn hình, không phải kéo ngang.
+         Bề rộng đặt theo PHẦN TRĂM: trước đây đặt bằng px cố định cộng lại đúng
+         364px nên máy hẹp hơn (360, 375) vẫn thừa ra một đoạn → sinh thanh cuộn
+         ngang thừa, kéo bị giật. --- */
   .po-list-card .po-table .col-type { display:none; }
   .po-list-card .table-scroll.force-all .po-table .col-type { display:table-cell; }
-  .po-list-card .po-table { font-size:11px; }
-  .po-list-card .po-table .col-check { width:24px; padding-left:7px!important; padding-right:2px!important; }
-  .po-list-card .po-table .col-po { width:112px; }
-  .po-list-card .po-table .col-item { width:98px; }
-  .po-list-card .po-table .col-status { width:64px; }
-  .po-list-card .po-table .col-qty { width:66px; }
-  .po-list-card .po-table thead th { padding:8px 6px; font-size:10.5px; }
-  .po-list-card .po-table td { padding:6px 6px; }
-  .po-list-card .po-table .badge { min-width:48px; padding:4px 4px 0; font-size:9.5px; }
+  .po-list-card .po-table { font-size:10.5px; }
+  .po-list-card .po-table .col-check { width:8%; padding-left:6px!important; padding-right:2px!important; }
+  .po-list-card .po-table .col-po { width:32%; }
+  .po-list-card .po-table .col-item { width:26%; }
+  .po-list-card .po-table .col-status { width:18%; }
+  .po-list-card .po-table .col-qty { width:16%; }
+  .po-list-card .po-table thead th { padding:8px 5px; font-size:10px; }
+  .po-list-card .po-table td { padding:6px 5px; }
+  .po-list-card .row-check { width:15px; height:15px; }
+  /* Số PO và chữ trạng thái phải đọc trọn, không "…": hạ cỡ chữ vừa đủ. */
+  .po-list-card .cell-po .po-no { font-size:11px; }
+  .po-list-card .cell-item .mat-no { font-size:10px; }
+  .po-list-card .cell-item .mat-name { font-size:9.5px; }
+  /* Chữ trong chip trạng thái: đệm trên 4px mà dưới 0 làm chữ trôi xuống dưới. */
+  .po-list-card .po-table .badge { min-width:44px; height:20px; padding:0 4px; font-size:9px; }
   /* Số PO là thứ cần đọc nhất: cho số ID xuống dòng dưới thay vì chiếm chỗ làm
      số PO bị cắt còn "PO5GI26…". */
   .po-list-card .cell-po .po-head { flex-wrap:wrap; row-gap:0; }
   .po-list-card .cell-po .po-id { font-size:9px; }
-  .po-list-card .qty-cell { font-size:10.5px; }
-  .po-list-card .qty-unit { font-size:8.5px; }
+  /* Cột số lượng hẹp: cho đơn vị xuống dòng dưới con số, khỏi bị "P…". */
+  .po-list-card .qty-cell { display:block; font-size:10px; line-height:1.25; }
+  .po-list-card .qty-unit { display:block; margin-left:0; font-size:8.5px; line-height:1.2; }
+  /* Chưa bấm "Xem đủ cột" thì không cho cuộn ngang — các cột đã vừa đủ màn hình. */
+  .po-list-card .table-scroll:not(.force-all) { overflow-x:hidden; }
+  /* Lớp vẽ riêng cho vùng cuộn gây nhấp nháy khi kéo trên điện thoại. */
+  .table-scroll { will-change:auto; }
 
   /* --- Bảng cao vừa phần màn hình còn lại để hàng chuyển trang luôn thấy được.
          Trước đây bảng chiếm 62% màn hình rồi "nuốt" thao tác cuộn, nên không
@@ -17098,4 +17112,47 @@ button.pk-date:hover {
   /* Ô X trên điện thoại: cỡ 26 nên dịch khác một chút mới đúng dòng tiêu đề. */
   .qscan .group-head .btn-icon { margin-top:-3px; }
   .place-modal.is-wide > .group-head .btn-icon { margin-top:23px; }
+
+  /* --- Khung trợ giúp của ô lọc: trước đây rộng cứng 320px và neo vào nút "?"
+         nằm sát mép phải ô tìm kiếm → tràn ra ngoài mép trái màn hình, bị cắt.
+         Nay neo theo cả ô tìm kiếm, rộng vừa ô đó. --- */
+  .help-wrap { position:static; }
+  .help-wrap .search-help-pop {
+    left:0;
+    right:0;
+    width:auto;
+    top:calc(100% + 8px);
+  }
+
+  /* --- Phiếu phát liệu: mã lô / mã NPL dài tràn sang cột bên cạnh, đè lên nhau.
+         Cho các ô co lại đúng cột và mã dài tự xuống dòng. --- */
+  .issue-table tbody tr[data-state] > td { min-width:0; }
+  .issue-table .issue-lot,
+  .issue-table .issue-mat,
+  .issue-table .issue-mo {
+    max-width:100%;
+    overflow-wrap:anywhere;
+    word-break:break-word;
+    white-space:normal;
+    font-size:11.5px;
+  }
+  .issue-table .issue-lot i,
+  .issue-table .issue-mat i { flex:none; }
+  /* Bóng đổ dày trên từng thẻ làm máy phải vẽ lại nhiều khi kéo danh sách. */
+  .issue-table tbody tr[data-state] { box-shadow:0 2px 6px -6px #6b4bb0; }
+  .issue-page .table-scroll { min-height:240px; }
 }
+
+/* Bấm chip trên điện thoại: bỏ vệt nháy xanh dương của trình duyệt, thay bằng
+   viền tím mảnh khi dùng bàn phím. */
+html { -webkit-tap-highlight-color:transparent; }
+.db-wh-chip:focus-visible,
+.issue-seg-btn:focus-visible,
+.stk-frame:focus-visible,
+.view-toggle:focus-visible {
+  outline:2px solid #b79cf0;
+  outline-offset:1px;
+}
+/* Chip lọc kho trong bảng chi tiết tồn kho: chữ đang chọn dùng màu hồng đỏ của
+   thương hiệu, nhìn chói và lạc tông với phần còn lại — đổi sang tím. */
+.db-wh-chip[data-on=true] { color:var(--violet-ink); }

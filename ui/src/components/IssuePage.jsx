@@ -202,6 +202,10 @@ export default function IssuePage({ active = true }) {
   const queryKey = `${status}|${term}|${page}`;
   const rows = data?.key === queryKey ? (data.rows ?? []) : [];
   const total = data?.key === queryKey ? (data.total ?? 0) : 0;
+  /* Vừa đổi bộ lọc: dữ liệu đang có là của bộ lọc cũ. Coi như đang tải ngay từ
+     lúc bấm, không chờ lệnh tải chạy — nếu không sẽ nháy khung "không có phiếu"
+     một nhịp rồi danh sách mới hiện ra, nhìn như bị giật. */
+  const pending = loading || data?.key !== queryKey;
   /* Đang tìm: hoặc đang chờ gõ xong, hoặc đang tải lại danh sách theo từ khoá */
   const searchBusy = q.trim() !== term || (loading && Boolean(term));
   const pageSize = data?.pageSize ?? 20;
@@ -357,7 +361,9 @@ export default function IssuePage({ active = true }) {
               </tr>
             </thead>
             <tbody>
-              {loading && !data && (
+              {/* Đang tải bộ lọc mới: hiện ô chờ, KHÔNG hiện "không có phiếu" rồi vài
+                  giây sau mới đổ danh sách vào — đó là lúc danh sách trông bị giật. */}
+              {pending && rows.length === 0 && (
                 <tr>
                   <td colSpan={7} className="table-empty">
                     <Loader2 size={16} className="spin" />
@@ -366,7 +372,7 @@ export default function IssuePage({ active = true }) {
                   </td>
                 </tr>
               )}
-              {!loading && rows.length === 0 && (
+              {!pending && rows.length === 0 && (
                 <tr>
                   <td colSpan={7}>
                     <div className="issue-empty">
