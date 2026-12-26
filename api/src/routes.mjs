@@ -27,12 +27,14 @@ import {
 import * as accounts from './users.mjs';
 import { config, useBiDatabase, useDatabase } from './config.mjs';
 import { sqlData } from './data-mode.mjs';
-import { getLocInfo, getQrSheet, getWarehouse, moveEntry, normalizeWarehouse, placeEntries, placementsByKey, placementsOfUser, removeEntries, removeLotFromSlots, removeOwnPlacements, setSlotFill, WAREHOUSES } from './warehouse.mjs';
+import { getLocInfo, getQrSheet, getWarehouse, lotSlots, moveEntry, normalizeWarehouse, placeEntries, placementsByKey, placementsOfUser, removeEntries, removeLotFromSlots, removeOwnPlacements, setSlotFill, WAREHOUSES } from './warehouse.mjs';
 import { mosOf, tempReceiptsOf } from './lot-extra.mjs';
 import { getDashboard, getDemoKpi, getDetail } from './dashboard.mjs';
 import { warmReceipts, refreshReceipts } from './dashboard-receipts.mjs';
 import { warmStock, refreshStock } from './dashboard-stock.mjs';
 import { getStockPositions, warmPositions } from './stock-pos.mjs';
+import { listDeductTasks, resolveDeductTask } from './deduct.mjs';
+import { listStTasks, resolveStTask } from './lot-st.mjs';
 import { runStockSync, stockSyncStatus } from './stock-sync.mjs';
 import { getFailPanel, getKpiDetail, getKpiSummary } from './kpi.mjs';
 import { loadInboundBoard } from './scm-notice.mjs';
@@ -566,6 +568,15 @@ apiRouter.put('/me/lang', requireWrite, async (req, res, next) => {
   }
 });
 
+/** Mọi ô kệ đang giữ cùng một lô (mã + số lô), cả F3/F7/F10 — cho dải chip "cùng lô". */
+apiRouter.get('/warehouse/lot-slots', async (req, res, next) => {
+  try {
+    res.json(await lotSlots({ matNo: req.query.mat, lot: req.query.lot }));
+  } catch (err) {
+    next(err);
+  }
+});
+
 /** Một kho: sơ đồ kệ + hàng đang nằm trên từng ô. `/warehouse/f3` hoặc `/warehouse/f10`. */
 apiRouter.get('/warehouse/:wh', async (req, res, next) => {
   try {
@@ -806,6 +817,51 @@ apiRouter.post('/stock/sync', requireWrite, async (req, res, next) => {
   }
 });
 
+/** Việc chờ chọn ô kệ để trừ tồn (lô nằm nhiều ô, tồn giảm) — hộp thông báo của màn cập nhật tồn. */
+apiRouter.get('/stock/deduct-tasks', async (req, res, next) => {
+  try {
+    res.json(await listDeductTasks());
+  } catch (error) {
+    next(error);
+  }
+});
+
+/** Chốt việc: trừ đúng các ô đã chọn rồi đóng thông báo. */
+apiRouter.post('/stock/deduct-tasks/:id/resolve', requireWrite, async (req, res, next) => {
+  try {
+    res.json(await resolveDeductTask({
+      id: req.params.id,
+      picks: req.body?.picks ?? [],
+      by: req.user.username,
+    }));
+  } catch (error) {
+    next(error);
+  }
+});
+
+/** Lô đã lên kệ mà chưa ghi kho (nhập chính thức tách 101/122 sau khi hàng đã lên kệ). */
+apiRouter.get('/stock/st-tasks', async (req, res, next) => {
+  try {
+    res.json(await listStTasks());
+  } catch (error) {
+    next(error);
+  }
+});
+
+/** Chốt việc: ghi kho cho từng ô theo số thủ kho khai (ô có thể chứa nhiều kho). */
+apiRouter.post('/stock/st-tasks/resolve', requireWrite, async (req, res, next) => {
+  try {
+    res.json(await resolveStTask({
+      mat: req.body?.mat ?? '',
+      lot: req.body?.lot ?? '',
+      picks: req.body?.picks ?? [],
+      by: req.user.username,
+    }));
+  } catch (error) {
+    next(error);
+  }
+});
+
 /** Bảng "Cập nhật vị trí tồn kho": tồn theo lô + số phiếu (PO ưu tiên) + lý do nhập + ngày nhập kho. */
 apiRouter.get('/stock/positions', async (req, res, next) => {
   if (!useBiDatabase) {
@@ -813,13 +869,18 @@ apiRouter.get('/stock/positions', async (req, res, next) => {
     return;
   }
   try {
-    res.json(await getStockPositions({
+    /* Nhóm mã hàng đã đăng ký của tài khoản: chỉ lấy lô trong các nhóm đó. */
+    const groups = await groupsOf(req.user);
+    const result = await getStockPositions({
       q: req.query.q ?? '',
       page: req.query.page,
       pageSize: req.query.pageSize,
       tab: req.query.tab ?? '',
       frames: req.query.frames ?? '',
-    }));
+      whs: req.query.whs ?? '',
+      groups,
+    });
+    res.json({ ...result, groups });
   } catch (err) {
     next(err);
   }

@@ -11,8 +11,9 @@ import { formatDate, formatNumber, formatUsd } from '../lib/format.js';
 import RequestInboundModal from './RequestInboundModal.jsx';
 import SettingsModal from './SettingsModal.jsx';
 import ShelfMoveModal from './ShelfMoveModal.jsx';
+import { RelChips } from './SlotRelChips.jsx';
 import {
-  colorHex, colorKeys, colorLabel, materialsText, WAREHOUSES, warehouseLabel, warehouseOfLoc,
+  colorHex, colorKeys, colorLabel, materialsText, WAREHOUSES, warehouseLabel, warehouseOfLoc, whLabel,
 } from '../lib/warehouse.js';
 
 /** Cột nhãn dãy nằm bên trái (<= cột này) là làn trái, bên phải là làn phải. */
@@ -126,12 +127,19 @@ const RackBody = memo(function RackBody({
 const EMPTY_CELLS = [];
 
 /**
+ * Chức năng "Yêu cầu nhập kho chính thức" CHƯA hoàn thiện: nút luôn ở trạng thái khoá
+ * (tối/xám) cho tới khi làm xong luồng gửi + duyệt. Làm xong thì đổi thành `true`
+ * để nút mở theo điều kiện kiểm hàng như bên dưới.
+ */
+const INBOUND_READY = false;
+
+/**
  * Hộp "ô kệ" tách riêng khỏi trang kho: kéo thanh % đầy chỉ vẽ lại đúng hộp này,
  * không phải vẽ lại cả sơ đồ nghìn ô (mỗi bước kéo trước đây tốn ~70ms → thấy giật).
  */
 const SlotDrawer = memo(function SlotDrawer({
   loc, cell, items, wh, filled, busy, inboundOk, today,
-  onClose, onRemove, onMove, onSave, onRequestInbound,
+  onClose, onRemove, onMove, onSave, onRequestInbound, onOpenPeek,
 }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState(filled);
@@ -146,8 +154,13 @@ const SlotDrawer = memo(function SlotDrawer({
     clearTimeout(armTimer.current);
   }, []);
 
-  const allInspected = items.length > 0 && items.every((entry) => entry.inspect_state === 'done');
-  const notInspected = items.filter((entry) => entry.inspect_state !== 'done').length;
+  /* Dòng đi lên kệ TỪ DANH SÁCH TỒN KHO (máy chủ trả cờ `stock`, đọc từ add_flag = 3 / pn_no):
+     trạng thái là "Tồn kho" và khoá VĨNH VIỄN nút yêu cầu nhập kho — kể cả sau này mở nút.
+     Chỉ những PO còn lại mới gửi được. */
+  const pending = items.filter((entry) => !entry.stock);
+  const stockCount = items.length - pending.length;
+  const allInspected = pending.length > 0 && pending.every((entry) => entry.inspect_state === 'done');
+  const notInspected = pending.filter((entry) => entry.inspect_state !== 'done').length;
 
   /** Đổi % đầy: hiện ngay, chỉ ghi database sau khi ngừng kéo 0,4 giây. */
   const changeFill = (pct) => {
@@ -189,6 +202,8 @@ const SlotDrawer = memo(function SlotDrawer({
             <i>·</i>
             {t('wh.kSlot')} {cell?.slot ?? '—'}
           </span>
+          {/* Các ô kệ khác đang giữ cùng lô — bấm là xem chi tiết ô đó ngay bên trong. */}
+          <RelChips items={items} wh={wh} loc={loc} onOpen={onOpenPeek} />
         </div>
         <button
           type="button"
@@ -251,6 +266,12 @@ const SlotDrawer = memo(function SlotDrawer({
             >
               <div className="whd-item-top">
                 <span className="whd-po">{entry.po_no}</span>
+                {/* Kho ERP của dòng hàng (101/122/154/306) — mỗi PO có thể nằm kho khác nhau. */}
+                {entry.st_no && (
+                  <span className="whd-wh" title={t('wh.stNoHint')}>
+                    {t('wh.kWh')} {whLabel(entry.st_no, t)}
+                  </span>
+                )}
                 {entry.po_id != null && <span className="whd-id">ID {entry.po_id}</span>}
                 {entry.on && (
                   <span className="whd-date" data-future={entry.on > today}>{formatDate(entry.on)}</span>
@@ -318,7 +339,12 @@ const SlotDrawer = memo(function SlotDrawer({
                   <em>{t('wh.amt')}</em>
                   {entry.usd_amt ? formatUsd(entry.usd_amt) : '–'}
                 </span>
-                {entry.inspect_state && (
+                {/* Hàng lên kệ từ danh sách tồn kho thì trạng thái là "Tồn kho"; còn lại hiện trạng thái kiểm. */}
+                {entry.stock ? (
+                  <span className="wh-inspect" data-state="stock" title={t('wh.stockHint')}>
+                    {t('wh.stockStatus')}
+                  </span>
+                ) : entry.inspect_state && (
                   <span
                     className="wh-inspect"
                     data-state={entry.inspect_state}
@@ -360,27 +386,141 @@ const SlotDrawer = memo(function SlotDrawer({
       </div>
 
       {/* Gửi yêu cầu nhập kho chính thức cho đúng các PO đang nằm trong ô này.
-          Chỉ bấm được khi tất cả PO trong ô đã hoàn thành kiểm bên ERP. */}
+          PO đã có phiếu nhập kho (trạng thái "Tồn kho") bị loại khỏi danh sách gửi.
+          Chức năng chưa hoàn thiện nên nút luôn khoá (INBOUND_READY = false). */}
       {items.length > 0 && (
         <footer className="whd-foot">
           <span className="whd-foot-hint">
-            {inboundOk || (!allInspected
-              ? t('inbound.bySlot', { n: notInspected })
-              : t('inbound.sub'))}
+            {inboundOk || (!pending.length
+              ? t('inbound.allStock')
+              : !INBOUND_READY
+                ? t('inbound.pending')
+                : allInspected
+                  ? t('inbound.sub')
+                  : t('inbound.bySlot', { n: notInspected }))}
           </span>
           <button
             type="button"
             className="whd-btn is-primary"
-            onClick={() => onRequestInbound(items.map((entry) => ({ ...entry, loc })))}
-            disabled={!allInspected}
-            title={allInspected ? t('inbound.sub') : t('inbound.blocked')}
+            onClick={() => onRequestInbound(pending.map((entry) => ({ ...entry, loc })))}
+            disabled={!INBOUND_READY || !allInspected}
+            title={!pending.length
+              ? t('inbound.allStockHint')
+              : !INBOUND_READY
+                ? t('inbound.pendingHint')
+                : allInspected ? t('inbound.sub') : t('inbound.blocked')}
           >
             <ClipboardCheck size={13} />
             {t('inbound.title')}
+            {stockCount > 0 && pending.length > 0 && (
+              <i className="whd-btn-skip">{t('inbound.skipStock', { n: stockCount })}</i>
+            )}
           </button>
         </footer>
       )}
     </aside>
+  );
+});
+
+/** Ô kệ của một mã ô (GIF3-D1-1-1 / F7-1-1-1) — dùng cho ô mở lồng khi không có sơ đồ của khu đó. */
+const cellOfLoc = (loc) => {
+  const parts = String(loc || '').split('-');
+  return parts.length >= 4
+    ? { rack: parts[1], layer: parts[2], slot: parts[3] }
+    : null;
+};
+
+/**
+ * Chi tiết một ô kệ KHÁC, hiện ĐÈ NỘI DUNG vào đúng khung chi tiết đang mở (không mở thêm
+ * lớp/trang mới). Vẫn là giao diện chi tiết ô (mức đầy, danh sách PO, chuyển/xoá, yêu cầu
+ * nhập kho), tự tải dữ liệu của khu chứa ô đó, có nút quay lại ô trước.
+ */
+const PeekSlot = memo(function PeekSlot({
+  wh, loc, today, onBack, onClose, onOpenPeek, onChanged, onRequestInbound,
+}) {
+  const [items, setItems] = useState(null);
+  const [filled, setFilled] = useState(0);
+  const [busy, setBusy] = useState(false);
+
+  /* Đọc đúng ô + mức đầy của ô trong sơ đồ của kho chứa nó (ô có thể thuộc kho khác kho đang mở). */
+  const readSlot = useCallback(async () => {
+    const data = await api.warehouse(wh).catch(() => null);
+    return {
+      list: Array.isArray(data?.slots?.[loc]) ? data.slots[loc] : [],
+      fill: Number(data?.fill?.[loc]) || 0,
+    };
+  }, [wh, loc]);
+
+  useEffect(() => {
+    let alive = true;
+    readSlot().then(({ list, fill }) => {
+      if (!alive) return;
+      setItems(list);
+      setFilled(fill);
+    });
+    return () => { alive = false; };
+  }, [readSlot]);
+
+  /* Đọc lại sau khi ghi lỗi: trả khung về đúng dữ liệu thật thay vì số vừa đoán. */
+  const reload = useCallback(async () => {
+    const { list, fill } = await readSlot();
+    setItems(list);
+    setFilled(fill);
+  }, [readSlot]);
+
+  const saveFill = useCallback(async (locCode, pct) => {
+    setFilled(pct);
+    try {
+      await api.setSlotFill(wh, locCode, pct);
+    } catch {
+      reload();
+    }
+  }, [wh, reload]);
+
+  const removeOne = useCallback(async (locCode, key) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await api.removeFromShelfSlot(wh, locCode, [key]);
+      const left = result.items ?? [];
+      setItems(left);
+      if (left.length === 0) onBack();
+      onChanged?.();
+    } catch {
+      reload();
+    } finally {
+      setBusy(false);
+    }
+  }, [wh, busy, reload, onBack, onChanged]);
+
+  if (items === null) {
+    return (
+      <aside className="whd wh-drawer" role="dialog" aria-modal="true" aria-label={loc}>
+        <header className="whd-head">
+          <div className="whd-head-main">
+            <div className="whd-name-row"><code className="whd-code">{loc}</code></div>
+          </div>
+        </header>
+      </aside>
+    );
+  }
+
+  return (
+    <SlotDrawer
+      loc={loc}
+      cell={cellOfLoc(loc)}
+      items={items}
+      wh={wh}
+      filled={filled}
+      busy={busy}
+      inboundOk=""
+      today={today}
+      onClose={onClose}
+      onSave={saveFill}
+      onRemove={(key) => removeOne(loc, key)}
+      onOpenPeek={onOpenPeek}
+      onRequestInbound={onRequestInbound}
+    />
   );
 });
 
@@ -784,6 +924,30 @@ function WarehousePage({ reloadKey = 0, active = true, dataMode = 'db', focus = 
     [openLoc, slots],
   );
   const openCell = openLoc ? cellByLoc.get(openLoc) : null;
+
+  /* Ô kệ cùng lô: bấm là đổi nội dung ngay trong khung chi tiết đang mở (ngăn xếp ô đã xem,
+     phần tử cuối là ô đang hiện). Không mở thêm lớp/trang mới. */
+  const [peeks, setPeeks] = useState([]);
+  const peekTop = peeks.length ? peeks[peeks.length - 1] : null;
+  useEffect(() => setPeeks([]), [openLoc, wh]);
+  const popPeek = useCallback(() => setPeeks((prev) => prev.slice(0, -1)), []);
+  const closeAll = useCallback(() => {
+    setPeeks([]);
+    setOpenLoc('');
+  }, []);
+  const goPeek = useCallback((target) => {
+    const key = `${target.wh}|${target.loc}`;
+    const baseKey = `${wh}|${openLoc}`;
+    setPeeks((prev) => {
+      /* Bấm lại đúng ô đang mở ở khung gốc thì quay về khung gốc. */
+      if (key === baseKey) return [];
+      const at = prev.findIndex((peek) => `${peek.wh}|${peek.loc}` === key);
+      if (at >= 0) return prev.slice(0, at + 1);
+      const last = prev[prev.length - 1];
+      if (last && `${last.wh}|${last.loc}` === key) return prev;
+      return [...prev, target];
+    });
+  }, [wh, openLoc]);
 
   /** Mở hộp gửi yêu cầu nhập kho chính thức cho đúng các PO đang nằm trong ô. */
   const requestInbound = useCallback((list) => {
@@ -1226,23 +1390,40 @@ function WarehousePage({ reloadKey = 0, active = true, dataMode = 'db', focus = 
 
       {openLoc && (
         <>
-          <div className="wh-drawer-backdrop" onClick={() => setOpenLoc('')} />
-          <SlotDrawer
-            key={openLoc}
-            loc={openLoc}
-            cell={openCell}
-            items={openItems}
-            wh={wh}
-            filled={fill[openLoc] ?? 0}
-            busy={busy}
-            inboundOk={inboundOk}
-            today={todayIso}
-            onClose={() => setOpenLoc('')}
-            onRemove={(key) => removeOne(openLoc, key)}
-            onMove={(entry) => openMove(entry, openLoc)}
-            onSave={saveFill}
-            onRequestInbound={requestInbound}
-          />
+          <div className="wh-drawer-backdrop" onClick={closeAll} />
+          {/* Chỉ MỘT khung chi tiết: bấm ô kệ cùng lô thì nội dung đổi ngay trong khung này,
+              không mở thêm lớp/trang mới. Nút ← quay về ô trước đó. */}
+          {peekTop ? (
+            <PeekSlot
+              key={`${peekTop.wh}|${peekTop.loc}`}
+              wh={peekTop.wh}
+              loc={peekTop.loc}
+              today={todayIso}
+              onBack={popPeek}
+              onClose={closeAll}
+              onOpenPeek={goPeek}
+              onChanged={onChanged}
+              onRequestInbound={requestInbound}
+            />
+          ) : (
+            <SlotDrawer
+              key={openLoc}
+              loc={openLoc}
+              cell={openCell}
+              items={openItems}
+              wh={wh}
+              filled={fill[openLoc] ?? 0}
+              busy={busy}
+              inboundOk={inboundOk}
+              today={todayIso}
+              onClose={closeAll}
+              onRemove={(key) => removeOne(openLoc, key)}
+              onMove={(entry) => openMove(entry, openLoc)}
+              onSave={saveFill}
+              onRequestInbound={requestInbound}
+              onOpenPeek={goPeek}
+            />
+          )}
         </>
       )}
 

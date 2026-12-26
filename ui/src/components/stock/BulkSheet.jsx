@@ -25,6 +25,39 @@ import MatCode from '../MatCode.jsx';
 
 const HINT_KEY = 'stock.up.hint2';
 
+/** "1.260 PCS" — dùng trong câu báo lỗi số lượng để người dùng biết mức tối đa. */
+const qtyText = (qty, unit) => `${formatNumber(qty)}${unit ? ` ${unit}` : ''}`;
+
+/*
+ * Chạy song song có giới hạn: mỗi dòng trong file là một việc, tối đa `limit` việc
+ * cùng lúc. Ghi lần lượt từng ô như trước thì file vài trăm dòng chạy rất lâu, còn
+ * thả hết cùng lúc thì dễ nghẽn SQL Server — 5 là mức đủ nhanh mà vẫn an toàn.
+ */
+const runPool = async (items, limit, worker) => {
+  let cursor = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (cursor < items.length) {
+      const index = cursor;
+      cursor += 1;
+      await worker(items[index]);
+    }
+  });
+  await Promise.all(runners);
+};
+
+/*
+ * Chờ đọc file / chờ ghi: các chấm nhỏ nở ra từ tâm như pháo hoa. 12 chấm chia đều
+ * 12 hướng (--a), lệch nhịp 3 đợt (--d) để nhìn như pháo nổ liên tục chứ không phải 1 vòng xoay.
+ */
+const DotBurst = () => (
+  <span className="stk-burst" aria-hidden="true">
+    {Array.from({ length: 12 }, (_, index) => (
+      <i key={index} style={{ '--a': `${index * 30}deg`, '--d': `${(index % 3) * 0.14}s` }} />
+    ))}
+    <b />
+  </span>
+);
+
 export default function BulkSheet({ loadAll, onClose, onDone }) {
   const { t } = useI18n();
   const [fileName, setFileName] = useState('');
@@ -32,6 +65,7 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
   const [readError, setReadError] = useState('');
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(false);
   const inputRef = useRef(null);
   const rowsRef = useRef([]);
 
@@ -58,8 +92,21 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
       if (!row) return { ...base, status: 'err', why: 'stock.up.err.lot' };
       /* Kho thực + ô kệ là 2 cột bắt buộc: thiếu là không cập nhật. */
       if (!line.wh) return { ...base, row, status: 'err', why: 'stock.up.err.wh' };
-      if (!WH_FRAMES.includes(line.wh)) return { ...base, row, status: 'err', why: 'stock.up.err.wh' };
-      if (!framesOfRow(row).has(line.wh)) return { ...base, row, status: 'err', why: 'stock.up.err.frame' };
+      if (!WH_FRAMES.includes(line.wh)) {
+        return { ...base, row, status: 'err', why: 'stock.up.err.whBad', whyArgs: { val: line.wh } };
+      }
+      /* Kho ERP của lô (101/122/306…) chỉ nằm ở vài khu kệ — ghi rõ khu đúng để người dùng sửa. */
+      const own = framesOfRow(row);
+      const allowed = WH_FRAMES.filter((frame) => own.has(frame));
+      if (!allowed.includes(line.wh)) {
+        return {
+          ...base,
+          row,
+          status: 'err',
+          why: 'stock.up.err.frame',
+          whyArgs: { wh: line.wh, ok: allowed.join(' / ') || '—' },
+        };
+      }
       const locs = splitLocs(line.loc);
       if (!locs.length) return { ...base, row, status: 'err', why: 'stock.up.err.loc' };
       if (locs.some((loc) => frameOfLoc(loc) !== line.wh)) {
@@ -71,9 +118,11 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
       if (!given.length) shares = evenSplit(total, locs.length);
       else if (given.length === locs.length) shares = given.map((value) => round2(value));
       else if (given.length === 1) shares = evenSplit(given[0], locs.length);
-      else return { ...base, row, status: 'err', why: 'stock.up.err.qty' };
+      else return { ...base, row, status: 'err', why: 'stock.up.err.qty', whyArgs: { max: qtyText(total, row.unit) } };
       const sum = round2(shares.reduce((acc, value) => acc + value, 0));
-      if (sum <= 0 || sum > total + 0.01) return { ...base, row, status: 'err', why: 'stock.up.err.qty' };
+      if (sum <= 0 || sum > total + 0.01) {
+        return { ...base, row, status: 'err', why: 'stock.up.err.qty', whyArgs: { max: qtyText(total, row.unit) } };
+      }
       const pcts = pctsOf(line.fill);
       /* Ô đang nằm ở đó (theo bảng thật) — để bảng xem trước biết ô nào sẽ bị gỡ. */
       const olds = placementsFrom(shelfNow, row).filter((item) => item.loc);
@@ -99,6 +148,7 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
     setReadError('');
     setLines([]);
     setFileName(file.name);
+    setReading(true);
     const name = String(file.name || '').toLowerCase();
     try {
       const all = await ensureRows();
@@ -114,6 +164,8 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
     } catch {
       setLines([]);
       setReadError('stock.up.readErr');
+    } finally {
+      setReading(false);
     }
   };
 
@@ -123,6 +175,10 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
   const addCells = okLines.reduce((acc, line) => acc + (line.status === 'done' ? 0 : line.cells.length), 0);
   const delCells = okLines.reduce((acc, line) => acc + (line.status === 'done' ? 0 : line.dels.length), 0);
 
+  /*
+   * Ghi thật: mỗi dòng hợp lệ là một việc, chạy song song tối đa 5 dòng cùng lúc
+   * (trước đây ghi lần lượt từng ô nên file vài trăm dòng rất chậm).
+   */
   const apply = async () => {
     if (busy) return;
     setBusy(true);
@@ -135,13 +191,12 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
       const shelfRes = await api.stockPlacements().catch(() => null);
       const shelfNow = shelfRes?.placements ?? {};
       const next = [...lines];
-      for (let index = 0; index < next.length; index += 1) {
-        const line = next[index];
+      const jobs = [];
+      next.forEach((line, index) => {
         if (line.status !== 'ok') {
           err += 1;
-          continue;
+          return;
         }
-        const keep = line.cells.map((cell) => cell.loc);
         /* Ảnh chụp lấy từ bảng thật tại thời điểm bấm Áp dụng, không dùng bản đọc lúc chọn file. */
         const before = placementsFrom(shelfNow, line.row).filter((item) => item.loc);
         const rowKey = `${line.row.matNo}|${line.row.matLot}|${line.row.wh}`;
@@ -161,6 +216,21 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
             cells: before.map((item) => ({ loc: item.loc, qty: round2(item.qty) })),
           });
         }
+        jobs.push({ index, line, before });
+      });
+
+      /* Gom cập nhật giao diện: file vài nghìn dòng mà setLines mỗi dòng thì React
+         phải vẽ lại cả bảng liên tục, chậm hơn cả thời gian ghi vào database. */
+      let flushTimer = null;
+      const scheduleFlush = () => {
+        if (flushTimer) return;
+        flushTimer = setTimeout(() => {
+          flushTimer = null;
+          setLines([...next]);
+        }, 200);
+      };
+      await runPool(jobs, 5, async ({ index, line, before }) => {
+        const keep = line.cells.map((cell) => cell.loc);
         try {
           /* Lô đang nằm ô khác mà file không còn khai thì bỏ khỏi ô đó trước.
              Xoá theo mã + lô + kho thực (không theo entry_key) để không xoá lô khác. */
@@ -169,31 +239,50 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
               await api.stockUnplace({ mat: line.row.matNo, lot: line.row.matLot, st: line.row.wh, loc: old.loc });
             }
           }
-          for (const cell of line.cells) {
+          /* Nhiều ô của cùng một lô thì ghi song song, khác ô nên không đụng nhau. */
+          await Promise.all(line.cells.map(async (cell) => {
             await api.placeOnShelf(line.wh, cell.loc, [entryOfLine(line, cell)], today);
             /* Có nhập % thì đặt mức đầy của ô luôn (hiện trên sơ đồ kho). */
             if (cell.fill !== null && cell.fill !== undefined) {
               await api.setSlotFill(frameOfLoc(cell.loc) || line.wh, cell.loc, cell.fill);
             }
-          }
+          }));
           next[index] = { ...line, status: 'done' };
           ok += 1;
         } catch (error) {
           next[index] = { ...line, status: 'err', why: error?.message || t('stock.up.err.write') };
           err += 1;
         }
-        setLines([...next]);
-      }
+        scheduleFlush();
+      });
+      /* Chốt trạng thái cuối sau khi mọi dòng đã ghi xong. */
+      if (flushTimer) clearTimeout(flushTimer);
+      setLines([...next]);
     } finally {
       setBusy(false);
       if (ok > 0) onDone({ ok, err, snapshot, keepOpen: err > 0 });
     }
   };
 
+  /* Bảng xem trước liệt kê TỪNG dòng (cả dòng lỗi) để thấy ngay dòng nào sai vì gì;
+     dòng hợp lệ đứng trước, dòng lỗi ngay sau. */
+  const validLines = lines.filter((line) => line.status !== 'err');
+  const errLines = lines.filter((line) => line.status === 'err');
   const okCount = lines.filter((line) => line.status === 'ok').length;
+  /* File xuất từ hệ thống có thể 6.500 dòng, vẽ hết thì trình duyệt đứng: chặn 500 dòng
+     hợp lệ + 300 dòng lỗi. Số dòng hợp lệ vẫn được ghi đủ khi bấm Áp dụng. */
+  const PREVIEW_MAX = 500;
+  const ERR_MAX = 300;
+  const previewLines = [...validLines.slice(0, PREVIEW_MAX), ...errLines.slice(0, ERR_MAX)];
 
   return (
     <div className="stk-sheet wide">
+      {(reading || busy) && (
+        <div className="stk-busy" role="status" aria-live="polite">
+          <DotBurst />
+          <em>{t(reading ? 'stock.up.reading' : 'stock.up.applying')}</em>
+        </div>
+      )}
       <div className="stk-sheet-head">
         <div>
           <h3>{t('stock.up.title')}</h3>
@@ -210,7 +299,7 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
             type="button"
             className="stk-drop"
             data-drag={dragging}
-            onClick={() => inputRef.current?.click()}
+            onClick={() => { if (!reading) inputRef.current?.click(); }}
             onDragOver={(event) => {
               event.preventDefault();
               setDragging(true);
@@ -219,7 +308,7 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
             onDrop={(event) => {
               event.preventDefault();
               setDragging(false);
-              readFile(event.dataTransfer.files?.[0]);
+              if (!reading) readFile(event.dataTransfer.files?.[0]);
             }}
           >
             <FileSpreadsheet size={22} />
@@ -240,10 +329,7 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
             <button
               type="button"
               className="stk-btn"
-              onClick={async () => {
-                const all = await ensureRows().catch(() => []);
-                downloadTemplate(all.map((row) => ({ row, placements: [] })));
-              }}
+              onClick={() => downloadTemplate()}
             >
               <FileSpreadsheet size={13} />
               {t('stock.up.tpl')}
@@ -284,7 +370,7 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
           </div>
         )}
 
-        {lines.length > 0 && (
+        {previewLines.length > 0 && (
           <div className="stk-up-table-wrap">
             <table className="stk-up-table">
               <thead>
@@ -298,7 +384,7 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
                 </tr>
               </thead>
               <tbody>
-                {lines.map((line) => (
+                {previewLines.map((line) => (
                   <tr key={`${line.no}-${line.lot}-${line.loc}`} className={line.status === 'err' ? 'err' : 'ok'}>
                     <td className="num">{formatNumber(line.no)}</td>
                     <td><MatCode code={line.mat || '—'} /></td>
@@ -329,9 +415,9 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
                     </td>
                     <td>
                       {line.status === 'err' ? (
-                        <span className="stk-res err" title={line.why ? t(line.why) : ''}>
+                        <span className="stk-res err">
                           <AlertTriangle size={12} />
-                          {line.why && line.why.startsWith('stock.') ? t(line.why) : (line.why || '—')}
+                          {line.why && line.why.startsWith('stock.') ? t(line.why, line.whyArgs) : (line.why || '—')}
                         </span>
                       ) : (
                         <span className="stk-res ok">
@@ -346,6 +432,18 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
             </table>
           </div>
         )}
+
+        {validLines.length > PREVIEW_MAX && (
+          <em className="stk-up-more">
+            {t('stock.up.moreRows', { shown: formatNumber(PREVIEW_MAX), n: formatNumber(validLines.length) })}
+          </em>
+        )}
+
+        {errLines.length > ERR_MAX && (
+          <em className="stk-up-more">
+            {t('stock.up.moreRows', { shown: formatNumber(ERR_MAX), n: formatNumber(errLines.length) })}
+          </em>
+        )}
       </div>
 
       <div className="stk-sheet-foot">
@@ -354,7 +452,7 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
         <button
           type="button"
           className="stk-btn primary"
-          disabled={busy || okCount === 0}
+          disabled={busy || reading || okCount === 0}
           onClick={apply}
         >
           {busy ? <Loader2 size={13} className="spin" /> : <Check size={13} />}

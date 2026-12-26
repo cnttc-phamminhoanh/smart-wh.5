@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, Check, ClipboardCheck, ClipboardList, X } from 'lucide-react';
+import { Bell, Boxes, Check, ClipboardCheck, ClipboardList, Layers, X } from 'lucide-react';
 
 import { api } from '../api.js';
 import { formatDateTime, formatNumber } from '../lib/format.js';
@@ -7,10 +7,17 @@ import { useI18n } from '../lib/i18n.jsx';
 
 /**
  * Hộp thông báo trong tài khoản: yêu cầu nhập kho chính thức do người khác gửi,
- * kèm lối tắt tới danh sách phiếu phát liệu đang chờ quản kho duyệt.
+ * lối tắt tới danh sách phiếu phát liệu đang chờ quản kho duyệt, và 2 việc tồn kho
+ * (chọn ô kệ để trừ tồn / khai kho cho lô đã lên kệ) — bấm là mở thẳng cửa xử lý.
  * Bấm một thông báo → đánh dấu đã đọc rồi mở chi tiết để xem.
  */
-export default function NoticeBell({ enabled = true, issueCount = 0, onOpenIssues }) {
+export default function NoticeBell({
+  enabled = true,
+  issueCount = 0,
+  stock,
+  onOpenIssues,
+  onOpenStock,
+}) {
   const { t } = useI18n();
   const [items, setItems] = useState([]);
   const [unread, setUnread] = useState(0);
@@ -62,6 +69,16 @@ export default function NoticeBell({ enabled = true, issueCount = 0, onOpenIssue
 
   if (!enabled) return null;
 
+  const stockDed = Number(stock?.ded) || 0;
+  const stockSt = Number(stock?.st) || 0;
+  const stockTotal = stockDed + stockSt;
+
+  /* 2 việc tồn kho hiện chung hộp này; bấm là mở đúng tab trong cửa "Thông báo". */
+  const stockRows = [
+    { tab: 'ded', n: stockDed, Icon: Layers, text: 'stock.bell.ded', sub: 'stock.bell.dedSub' },
+    { tab: 'st', n: stockSt, Icon: Boxes, text: 'stock.bell.st', sub: 'stock.bell.stSub' },
+  ].filter((row) => row.n > 0);
+
   /** Bấm xem: đánh dấu đã đọc (một lần), mở chi tiết. */
   const view = async (item) => {
     setDetail(item);
@@ -100,8 +117,10 @@ export default function NoticeBell({ enabled = true, issueCount = 0, onOpenIssue
         aria-expanded={open}
       >
         <Bell size={16} />
-        {unread + issueCount > 0 && (
-          <span className="notice-dot">{unread + issueCount > 9 ? '9+' : unread + issueCount}</span>
+        {unread + issueCount + stockTotal > 0 && (
+          <span className="notice-dot">
+            {unread + issueCount + stockTotal > 9 ? '9+' : unread + issueCount + stockTotal}
+          </span>
         )}
       </button>
 
@@ -137,7 +156,30 @@ export default function NoticeBell({ enabled = true, issueCount = 0, onOpenIssue
                 <span className="notice-item-mark" aria-hidden="true" />
               </button>
             )}
-            {items.length === 0 && issueCount === 0 && <div className="notice-empty">{t('notice.empty')}</div>}
+            {stockRows.map(({ tab, n, Icon, text, sub }) => (
+              <button
+                key={tab}
+                type="button"
+                className="notice-item"
+                data-unread="true"
+                onClick={() => {
+                  setOpen(false);
+                  onOpenStock?.(tab);
+                }}
+              >
+                <span className="notice-item-icon">
+                  <Icon size={13} />
+                </span>
+                <span className="notice-item-main">
+                  <b>{t(text, { n: formatNumber(n) })}</b>
+                  <span className="notice-item-mat">{t(sub)}</span>
+                </span>
+                <span className="notice-item-mark" aria-hidden="true" />
+              </button>
+            ))}
+            {items.length === 0 && issueCount === 0 && stockTotal === 0 && (
+              <div className="notice-empty">{t('notice.empty')}</div>
+            )}
             {items.map((item) => (
               <button
                 key={item.id}

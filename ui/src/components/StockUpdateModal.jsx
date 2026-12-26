@@ -1,5 +1,5 @@
 /**
- * Màn hình "Cập nhật vị trí tồn kho": danh sách lô theo 3 tab, chọn lô để lên kệ,
+ * Màn hình "Cập nhật vị trí tồn kho": danh sách lô CHƯA gán kệ, chọn lô để lên kệ,
  * tải file Excel/CSV lên để gán ô kệ hàng loạt (xem trước → áp dụng → hoàn tác).
  *
  * Phần đã tách riêng cho dễ đọc:
@@ -9,8 +9,10 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BellRing,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
@@ -22,12 +24,14 @@ import {
   RefreshCw,
   Search,
   Undo2,
+  Warehouse,
   X,
 } from 'lucide-react';
 
 import { api } from '../api.js';
 import { formatDate, formatNumber, formatUsd } from '../lib/format.js';
 import { useI18n } from '../lib/i18n.jsx';
+import { whLabel } from '../lib/warehouse.js';
 import {
   DOC_KIND_KEY,
   downloadStockFile,
@@ -41,14 +45,10 @@ import {
 import MatCode from './MatCode.jsx';
 import ShelfPlaceModal from './ShelfPlaceModal.jsx';
 import BulkSheet from './stock/BulkSheet.jsx';
+import NotifPanel from './stock/NotifPanel.jsx';
 import LotDetail from './stock/LotDetail.jsx';
 
 const PAGE_SIZE = 50;
-
-/* Ba tab của danh sách: tất cả / đã gán kệ / chưa gán kệ (máy chủ lọc theo tab). */
-const TABS = ['all', 'assigned', 'unassigned'];
-
-const FRAME_FILTER = ['F3', 'F10', 'F7'];
 
 /** PO gốc trùng số phiếu (hoặc rỗng) thì không hiện lại — số phiếu đã chính là PO. */
 const sameAsDoc = (row) => {
@@ -57,7 +57,7 @@ const sameAsDoc = (row) => {
   return !origin || !doc || origin === doc || origin.startsWith(`${doc}/`);
 };
 
-export default function StockUpdateModal({ onClose, onConfigureRacks }) {
+export default function StockUpdateModal({ onClose, onConfigureRacks, initialNotifTab = '' }) {
   const { t } = useI18n();
   const [term, setTerm] = useState('');
   const [query, setQuery] = useState('');
@@ -68,18 +68,26 @@ export default function StockUpdateModal({ onClose, onConfigureRacks }) {
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
   const [nonce, setNonce] = useState(0);
-  const [tab, setTab] = useState('all');
-  const [frames, setFrames] = useState(() => new Set());
+  /* Danh sách này chỉ dùng để gán vị trí: luôn chỉ hiện các lô CHƯA gán kệ. */
+  const tab = 'unassigned';
+  /* Lọc theo mã kho ERP (101 / 122 / 154 / 306…): chọn nhiều kho trong một nút. */
+  const [whs, setWhs] = useState(() => new Set());
+  const [whOpen, setWhOpen] = useState(false);
   const [edits, setEdits] = useState({});
   const [selected, setSelected] = useState(() => new Set());
-  const [panel, setPanel] = useState(null);
+  const [panel, setPanel] = useState(() => (initialNotifTab ? { type: 'notif', tab: initialNotifTab } : null));
   /* Bấm vào dòng để xem chi tiết lô; tab "Đã gán kệ" chỉ hiển thị, không có nút thao tác. */
   const [detail, setDetail] = useState(null);
   const [toast, setToast] = useState('');
   /* Ảnh chụp vị trí kệ trước lần tải file gần nhất — đủ để trả lại đúng chỗ khi bấm "Hoàn tác". */
   const [undoState, setUndoState] = useState(null);
   const [undoBusy, setUndoBusy] = useState(false);
+  /* Số việc "chờ chọn ô kệ để trừ tồn" — hiện thành badge trên nút thông báo. */
+  const [deductCount, setDeductCount] = useState(0);
+  /* Số lô "đã lên kệ nhưng chưa rõ kho" — chờ thủ kho khai ô × kho. */
+  const [stCount, setStCount] = useState(0);
   const pageRef = useRef(null);
+  const whBoxRef = useRef(null);
 
   /* Vị trí kệ thật (F3/F7/F10): nạp một lần, nạp lại khi bấm "Tải lại" để
      con số "Đã gán kệ" khớp với những gì thủ kho vừa xếp. */
@@ -88,6 +96,28 @@ export default function StockUpdateModal({ onClose, onConfigureRacks }) {
     api.stockPlacements(controller.signal)
       .then((res) => {
         if (!controller.signal.aborted) setShelf(res?.placements ?? {});
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [nonce]);
+
+  /* Việc chờ chọn ô kệ (thông báo): đếm lại mỗi lần mở bảng hoặc bấm "Tải lại". */
+  useEffect(() => {
+    const controller = new AbortController();
+    api.stockDeductTasks(controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) setDeductCount(Number(res?.total) || 0);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [nonce]);
+
+  /* Lô đã lên kệ mà chưa ghi kho: đếm cùng nhịp với việc chờ trừ tồn. */
+  useEffect(() => {
+    const controller = new AbortController();
+    api.stockStTasks(controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) setStCount(Number(res?.total) || 0);
       })
       .catch(() => {});
     return () => controller.abort();
@@ -102,15 +132,14 @@ export default function StockUpdateModal({ onClose, onConfigureRacks }) {
     return () => clearTimeout(timer);
   }, [term]);
 
-  /* Tab + bộ lọc khu kệ do MÁY CHỦ lọc, nên bấm "Đã gán kệ" là nhận đúng số dòng
-     như con số trên tab (trước đây lọc theo trang nên tab ghi 7 mà bảng trống). */
-  const frameList = useMemo(() => Array.from(frames).sort().join(','), [frames]);
+  /* Bộ lọc kho do MÁY CHỦ lọc để số dòng và dòng "Tổng" luôn khớp với lựa chọn. */
+  const whList = useMemo(() => Array.from(whs).sort().join(','), [whs]);
 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     setError('');
-    api.stockPositions({ q: query, page, pageSize: PAGE_SIZE, tab, frames: frameList }, controller.signal)
+    api.stockPositions({ q: query, page, pageSize: PAGE_SIZE, tab, whs: whList }, controller.signal)
       .then((result) => {
         if (!controller.signal.aborted) setData(result);
       })
@@ -122,7 +151,17 @@ export default function StockUpdateModal({ onClose, onConfigureRacks }) {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [query, page, nonce, tab, frameList]);
+  }, [query, page, nonce, tab, whList]);
+
+  /* Bấm ra ngoài hoặc Esc thì đóng danh sách kho. */
+  useEffect(() => {
+    if (!whOpen) return undefined;
+    const onDown = (event) => {
+      if (whBoxRef.current && !whBoxRef.current.contains(event.target)) setWhOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [whOpen]);
 
   /* Esc: đóng chi tiết trước, rồi bảng con, cuối cùng mới đóng cả trang. */
   useEffect(() => {
@@ -161,6 +200,9 @@ export default function StockUpdateModal({ onClose, onConfigureRacks }) {
   }, [toast, undoState]);
 
   const totals = data?.totals ?? {};
+  /* Nhóm mã hàng tài khoản đã đăng ký (Cài đặt → nhóm mã). Máy chủ đã lọc sẵn,
+     hiện lại 1 dòng cho biết vì sao danh sách chỉ có hàng trong nhóm đó. */
+  const myGroups = data?.groups ?? [];
   const total = data?.total ?? 0;
   const pages = Math.max(1, data?.pages ?? 1);
   const current = data?.page ?? page;
@@ -174,30 +216,9 @@ export default function StockUpdateModal({ onClose, onConfigureRacks }) {
     return { key, row, placements: edits[key] ?? placementsFrom(shelf, row) };
   }), [data, edits, shelf]);
 
-  /* Máy chủ đã lọc theo tab và khu kệ — bảng chỉ việc hiển thị đúng trang nhận được. */
+  /* Máy chủ đã lọc khu kệ và chỉ trả lô chưa gán — bảng chỉ hiển thị đúng trang nhận được. */
   const shown = cards;
-  /* Hai cột Factory / Location chỉ có nghĩa ở tab "Đã gán kệ" — các tab khác ẩn đi. */
-  const showPlaceCols = tab === 'assigned';
-  const colCount = showPlaceCols ? 10 : 8;
-
-  /* Số "đã/chưa gán kệ" của TOÀN BỘ danh sách (máy chủ đếm trên bảng thật),
-     không phải chỉ trang đang xem — nhờ vậy xếp kệ xong là số đổi ngay. */
-  const gstats = data?.stats ?? null;
-  const stats = useMemo(() => (gstats
-    ? { lots: gstats.lots, shelves: gstats.shelves, assigned: gstats.assigned, unassigned: gstats.unassigned }
-    : {
-      lots: shown.length,
-      shelves: shown.reduce((acc, card) => acc + card.placements.filter((item) => item.loc).length, 0),
-      free: shown.reduce((acc, card) => acc + card.placements.filter((item) => !item.loc).length, 0),
-      assigned: shown.filter((card) => card.placements.some((item) => item.loc)).length,
-      unassigned: shown.filter((card) => card.placements.every((item) => !item.loc)).length,
-    }), [gstats, shown]);
-
-  const tabCount = useMemo(() => ({
-    all: stats.lots,
-    assigned: stats.assigned,
-    unassigned: stats.unassigned,
-  }), [stats]);
+  const colCount = 8;
 
   const picked = useMemo(() => shown.filter((card) => selected.has(card.key)), [shown, selected]);
 
@@ -296,12 +317,12 @@ export default function StockUpdateModal({ onClose, onConfigureRacks }) {
     });
   };
 
-  /* Lấy hết các dòng tồn kho. `withFilters` = tôn trọng tab/khu kệ đang xem (xuất file);
+  /* Lấy hết các dòng tồn kho. `withFilters` = tôn trọng bộ lọc kho đang xem (xuất file);
      bỏ trống thì lấy toàn bộ theo từ khoá — dùng để đối chiếu file upload. */
   const loadAllRows = async ({ withFilters = true } = {}) => {
     const size = 200;
     const opt = withFilters
-      ? { q: query, pageSize: size, tab, frames: frameList }
+      ? { q: query, pageSize: size, tab, whs: whList }
       : { q: query, pageSize: size };
     const first = await api.stockPositions({ ...opt, page: 1 });
     const totalPages = Math.max(1, first.pages ?? 1);
@@ -385,6 +406,9 @@ export default function StockUpdateModal({ onClose, onConfigureRacks }) {
         <div className="stk-head">
           <div className="stk-head-left">
             <h2>{t('stock.title2')}</h2>
+            {myGroups.length > 0 && (
+              <em className="stk-group-note">{t('stock.groupNote', { list: myGroups.join(', ') })}</em>
+            )}
           </div>
           <div className="stk-head-right">
             <button
@@ -423,47 +447,63 @@ export default function StockUpdateModal({ onClose, onConfigureRacks }) {
             )}
           </label>
 
-          <div className="stk-tabs" role="tablist" aria-label={t('stock.title')}>
-            {TABS.map((item) => (
-              <button
-                key={item}
-                type="button"
-                role="tab"
-                aria-selected={tab === item}
-                className={tab === item ? 'stk-tab on' : 'stk-tab'}
-                onClick={() => {
-                  setTab(item);
-                  setPage(1);
-                  setSelected(new Set());
-                }}
-              >
-                {t(`stock.tab.${item}`)}
-                <i className="stk-tab-n">{formatNumber(tabCount[item] ?? 0)}</i>
-              </button>
-            ))}
-          </div>
+          {/* Danh sách chỉ hiện các lô CHƯA gán vị trí kệ — không cần tab phân loại. */}
 
-          {/* Lọc theo khu kệ: mỗi kho thật thuộc F3/F10/F7, lô nằm nhiều kho thì hiện ở nhiều khu. */}
-          <div className="stk-frames" role="group" aria-label={t('stock.frameFilter')}>
-            {FRAME_FILTER.map((code) => (
-              <button
-                key={code}
-                type="button"
-                className={frames.has(code) ? 'stk-frame on' : 'stk-frame'}
-                aria-pressed={frames.has(code)}
-                title={t('stock.frameTip', { wh: code })}
-                onClick={() => setFrames((current) => {
-                  const next = new Set(current);
-                  if (next.has(code)) next.delete(code);
-                  else next.add(code);
-                  setPage(1);
-                  setSelected(new Set());
-                  return next;
-                })}
-              >
-                {code}
-              </button>
-            ))}
+          {/* Lọc theo mã kho ERP: một nút mở danh sách các kho đang có hàng (101 / 122 / 154 / 306…). */}
+          <div className="stk-whfilter" ref={whBoxRef}>
+            <button
+              type="button"
+              className={whs.size ? 'stk-whtrig on' : 'stk-whtrig'}
+              aria-haspopup="listbox"
+              aria-expanded={whOpen}
+              title={t('stock.whFilter')}
+              onClick={() => setWhOpen((open) => !open)}
+            >
+              <Warehouse size={13} />
+              {whs.size === 0 && t('stock.whAll')}
+              {whs.size === 1 && whLabel(Array.from(whs)[0], t)}
+              {whs.size > 1 && t('stock.whPicked', { n: formatNumber(whs.size) })}
+              <ChevronDown size={12} className={whOpen ? 'stk-whcaret on' : 'stk-whcaret'} />
+            </button>
+            {whOpen && (
+              <div className="stk-whmenu" role="listbox" aria-multiselectable="true" aria-label={t('stock.whFilter')}>
+                <div className="stk-whmenu-head">
+                  <span>{t('stock.whFilter')}</span>
+                  <button
+                    type="button"
+                    className="stk-whmenu-clear"
+                    onClick={() => {
+                      setWhs(new Set());
+                      setPage(1);
+                      setSelected(new Set());
+                    }}
+                    disabled={whs.size === 0}
+                  >
+                    {t('stock.whClear')}
+                  </button>
+                </div>
+                {(data?.whStats ?? []).map((item) => (
+                  <label key={item.code} className={whs.has(item.code) ? 'stk-whopt on' : 'stk-whopt'}>
+                    <input
+                      type="checkbox"
+                      checked={whs.has(item.code)}
+                      onChange={() => {
+                        setWhs((current) => {
+                          const next = new Set(current);
+                          if (next.has(item.code)) next.delete(item.code);
+                          else next.add(item.code);
+                          return next;
+                        });
+                        setPage(1);
+                        setSelected(new Set());
+                      }}
+                    />
+                    <b>{whLabel(item.code, t)}</b>
+                    <i>{formatNumber(item.lots)}</i>
+                  </label>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="stk-toolbar-right">
@@ -477,6 +517,18 @@ export default function StockUpdateModal({ onClose, onConfigureRacks }) {
               {exporting ? <Loader2 size={13} className="spin" /> : <Download size={13} />}
               {exporting ? t('stock.export.busy') : t('stock.act.export')}
             </button>
+            {deductCount + stCount > 0 && (
+              <button
+                type="button"
+                className="stk-btn stk-btn-warn"
+                onClick={() => setPanel({ type: 'notif' })}
+                title={t('stock.notif.title')}
+              >
+                <BellRing size={13} />
+                {t('stock.notif.btn')}
+                <span className="stk-count">{deductCount + stCount}</span>
+              </button>
+            )}
             <button type="button" className="stk-btn" onClick={() => setPanel({ type: 'bulk' })}>
               <FileSpreadsheet size={13} />
               {t('stock.act.upload')}
@@ -521,19 +573,13 @@ export default function StockUpdateModal({ onClose, onConfigureRacks }) {
                     onChange={toggleAll}
                   />
                 </th>
-                <th scope="col">{t('stock.col.doc')}</th>
                 <th scope="col">{t('db.col.matNoName')}</th>
                 <th scope="col">{t('stock.col.lot')}</th>
                 <th scope="col">{t('db.col.wh')}</th>
-                {showPlaceCols && (
-                  <>
-                    <th scope="col">{t('stock.col.factory')}</th>
-                    <th scope="col">{t('stock.col.place')}</th>
-                  </>
-                )}
                 <th scope="col" className="num-head">{t('stock.col.qtyUnit')}</th>
                 <th scope="col" className="num-head">{t('db.col.amount')}</th>
                 <th scope="col">{t('stock.col.whDate')}</th>
+                <th scope="col">{t('stock.col.doc')}</th>
               </tr>
             </thead>
             <tbody>
@@ -560,8 +606,6 @@ export default function StockUpdateModal({ onClose, onConfigureRacks }) {
               {!firstLoad && rowsFlat.map(({ card, start }) => {
                 const unset = card.placements.every((item) => !item.loc);
                 const locked = isLocked(card);
-                const cells = card.placements.filter((item) => item.loc);
-                const fabs = [...new Set(cells.map((item) => frameOfLoc(item.loc)).filter(Boolean))];
                 return (
                   <tr
                     key={card.key}
@@ -584,29 +628,6 @@ export default function StockUpdateModal({ onClose, onConfigureRacks }) {
                           />
                         </td>
                         <td>
-                          <div className="stk-doc">
-                            {card.row.doc ? (
-                              <span className="stk-doc-top">
-                                <span className="stk-doc-no" title={`${card.row.docKind || ''} ${card.row.doc}`.trim()}>
-                                  {card.row.doc}
-                                </span>
-                                {DOC_KIND_KEY[card.row.docKind] ? (
-                                  <i className="stk-doc-kind" data-kind={card.row.docKind}>
-                                    {t(DOC_KIND_KEY[card.row.docKind])}
-                                  </i>
-                                ) : null}
-                              </span>
-                            ) : (
-                              <span className="stk-doc-no dim">—</span>
-                            )}
-                            {card.row.reason ? <i className="stk-doc-why">{card.row.reason}</i> : null}
-                            {/* PO gốc chỉ hiện khi KHÁC số phiếu — trùng thì thôi, vì số phiếu đã là PO. */}
-                            {card.row.poOrigin && !sameAsDoc(card.row) ? (
-                              <i className="stk-doc-po">{t('stock.doc.origin', { po: card.row.poOrigin })}</i>
-                            ) : null}
-                          </div>
-                        </td>
-                        <td>
                           <div className="stk-item">
                             <MatCode code={card.row.matNo} />
                             <span className="stk-name" title={card.row.matName}>{card.row.matName || '—'}</span>
@@ -626,25 +647,6 @@ export default function StockUpdateModal({ onClose, onConfigureRacks }) {
                             ))}
                           </span>
                         </td>
-                        {/* Factory = khu kệ thật (F3/F7/F10) · Location = mã ô kệ — chỉ ở tab "Đã gán kệ". */}
-                        {showPlaceCols && (
-                          <>
-                            <td>
-                              <span className="stk-facs">
-                                {fabs.length ? fabs.map((code) => (
-                                  <i className="stk-fac" key={code}>{code}</i>
-                                )) : <span className="stk-date dim">—</span>}
-                              </span>
-                            </td>
-                            <td>
-                              <span className="stk-locs" title={cells.map((item) => item.loc).join('; ')}>
-                                {cells.length ? cells.map((item) => (
-                                  <i className="stk-loc" key={item.loc}>{item.loc}</i>
-                                )) : <span className="stk-date dim">—</span>}
-                              </span>
-                            </td>
-                          </>
-                        )}
                         <td className="num">
                           <span className={Number(card.row.qty) ? 'stk-qty' : 'stk-qty dim'}>
                             {formatNumber(card.row.qty)}
@@ -658,6 +660,30 @@ export default function StockUpdateModal({ onClose, onConfigureRacks }) {
                           <span className={card.row.whDate ? 'stk-date' : 'stk-date dim'}>
                             {formatDate(card.row.whDate)}
                           </span>
+                        </td>
+                        <td>
+                          <div className="stk-doc">
+                            {card.row.doc ? (
+                              <>
+                                <span className="stk-doc-no" title={`${card.row.docKind || ''} ${card.row.doc}`.trim()}>
+                                  {card.row.doc}
+                                </span>
+                                {/* Nhãn loại phiếu để dưới số phiếu, chữ nhỏ và nhạt hơn cho khỏi tranh mắt. */}
+                                {DOC_KIND_KEY[card.row.docKind] ? (
+                                  <i className="stk-doc-kind" data-kind={card.row.docKind}>
+                                    {t(DOC_KIND_KEY[card.row.docKind])}
+                                  </i>
+                                ) : null}
+                              </>
+                            ) : (
+                              <span className="stk-doc-no dim">—</span>
+                            )}
+                            {card.row.reason ? <i className="stk-doc-why">{card.row.reason}</i> : null}
+                            {/* PO gốc chỉ hiện khi KHÁC số phiếu — trùng thì thôi, vì số phiếu đã là PO. */}
+                            {card.row.poOrigin && !sameAsDoc(card.row) ? (
+                              <i className="stk-doc-po">{t('stock.doc.origin', { po: card.row.poOrigin })}</i>
+                            ) : null}
+                          </div>
                         </td>
                       </tr>
                 );
@@ -750,6 +776,24 @@ export default function StockUpdateModal({ onClose, onConfigureRacks }) {
         {panel && (
           <div className="stk-sheet-root" role="presentation">
             <div className="stk-sheet-back" onClick={() => setPanel(null)} />
+            {panel.type === 'notif' && (
+              <NotifPanel
+                dedCount={deductCount}
+                stCount={stCount}
+                initial={panel.tab}
+                onClose={() => setPanel(null)}
+                onDone={(res) => {
+                  setPanel(null);
+                  setNonce((value) => value + 1);
+                  setToast(res?.deducted !== undefined
+                    ? t('stock.ded.done', {
+                      n: formatNumber(res?.deducted ?? 0),
+                      c: formatNumber(res?.cells ?? 0),
+                    })
+                    : t('stock.stk.done', { n: formatNumber(res?.cells ?? 0) }));
+                }}
+              />
+            )}
             {panel.type === 'bulk' && (
               <BulkSheet loadAll={loadAllForCheck} onClose={() => setPanel(null)} onDone={afterBulk} />
             )}
@@ -796,4 +840,3 @@ export default function StockUpdateModal({ onClose, onConfigureRacks }) {
     </div>
   );
 }
-
