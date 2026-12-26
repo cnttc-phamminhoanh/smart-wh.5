@@ -28,9 +28,11 @@ export default function AppHeader({
   groupCount = 0,
   rackCount = 0,
   issueCount = 0,
+  stockNotif,
   onOpenWarehouse,
   onOpenList,
   onOpenIssues,
+  onOpenStockNotif,
   onOpenDashboard,
   onOpenQr,
   onOpenUsers,
@@ -172,8 +174,15 @@ export default function AppHeader({
 
         <LangSwitch />
 
-        {/* Hộp thông báo của tài khoản: yêu cầu nhập kho chính thức do người khác gửi */}
-        <NoticeBell enabled={user?.role !== 'guest'} issueCount={issueCount} onOpenIssues={onOpenIssues} />
+        {/* Hộp thông báo của tài khoản: phiếu phát liệu chờ duyệt + 2 việc tồn kho
+            (chọn ô kệ để trừ tồn / khai kho cho lô đã lên kệ) */}
+        <NoticeBell
+          enabled={user?.role !== 'guest'}
+          issueCount={issueCount}
+          stock={stockNotif}
+          onOpenIssues={onOpenIssues}
+          onOpenStock={onOpenStockNotif}
+        />
 
         <div className="user-menu-wrap" ref={wrapRef}>
           <button

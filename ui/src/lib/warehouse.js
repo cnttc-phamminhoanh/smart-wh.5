@@ -20,6 +20,18 @@ export const warehouseLabel = (item, lang) => {
 export const materialsText = (rack, lang) =>
   (rack?.materials ?? []).map((item) => warehouseLabel(item, lang)).join(' · ');
 
+/**
+ * Mã kho ERP kèm tên: "101 · NPL", "306 · Bán thành phẩm" (theo ngôn ngữ đang chọn).
+ * Mã chưa có tên trong từ điển thì chỉ hiện mã.
+ */
+export const whLabel = (code, t) => {
+  const raw = String(code ?? '').trim();
+  if (!raw) return '';
+  const key = `wh.whName.${raw}`;
+  const name = t(key);
+  return name === key ? raw : `${raw} · ${name}`;
+};
+
 /** Các kho đang có sơ đồ. Thêm kho mới thì thêm mã ở đây và tạo file dữ liệu bên máy chủ. */
 export const WAREHOUSES = ['F3', 'F7', 'F10'];
 

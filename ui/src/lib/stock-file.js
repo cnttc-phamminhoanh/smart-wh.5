@@ -144,7 +144,16 @@ const STOCK_FILE_WIDTHS = [
   { wch: 11 },
 ];
 
-/* Tiêu đề in đậm + nền màu: xanh đậm cho cột thông tin, xanh lá cho cột cần điền. */
+/* Hai cột bắt buộc phải điền khi tải lên — tô màu khác để nhìn header là biết ngay. */
+const WH_MARK = 'Kho thực (F3/F7/F10)';
+const LOC_MARK = 'Vị trí ô kệ';
+const headerFill = (header) => {
+  if (header === WH_MARK || header === LOC_MARK) return 'C2410C';
+  return INPUT_COLS.some((col) => col.header === header) ? '1F6F4A' : '1D4E89';
+};
+
+/* Tiêu đề in đậm + nền màu: xanh đậm = cột thông tin, xanh lá = cột điền được để trống,
+   cam = 2 cột bắt buộc phải điền. */
 const paintHeader = (XLSX, sheet, total) => {
   const edge = { style: 'thin', color: { rgb: 'B8C4D6' } };
   const border = { top: edge, bottom: edge, left: edge, right: edge };
@@ -153,12 +162,12 @@ const paintHeader = (XLSX, sheet, total) => {
     if (!cell) continue;
     cell.s = {
       font: { bold: true, sz: 11, color: { rgb: 'FFFFFF' } },
-      fill: { patternType: 'solid', fgColor: { rgb: col >= total - INPUT_COLS.length ? '1F6F4A' : '1D4E89' } },
+      fill: { patternType: 'solid', fgColor: { rgb: headerFill(STOCK_FILE_COLS[col]) } },
       alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
       border,
     };
   }
-  sheet['!rows'] = [{ hpt: 26 }];
+  sheet['!rows'] = [{ hpt: 30 }];
 };
 
 /* Vị trí + số lượng đang có của 1 lô: nhiều ô kệ thì ghi tách nhau bằng ";" */
@@ -182,10 +191,18 @@ export const numbersOf = (text) => String(text ?? '')
   .map((part) => Number(String(part).replace(/[^\d.,-]/g, '').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.')))
   .filter((value) => Number.isFinite(value) && value > 0);
 
-export const splitLocs = (text) => String(text ?? '')
-  .split(';')
-  .map((part) => part.trim().toUpperCase())
-  .filter(Boolean);
+/**
+ * Tách danh sách ô kệ người dùng gõ: nhận cả ";" và "," (dấu phẩy hay bị dùng khi
+ * liệt kê ô) và bỏ mọi khoảng trắng thừa — "GIF10-A1-1-1; GIF10-A1-1-2" hay
+ * "GIF10-A1-1-1, GIF10-A1-1-2" đều ra cùng một kết quả. Ô trùng chỉ giữ 1 lần để
+ * không ghi 2 dòng cho cùng một ô.
+ */
+export const splitLocs = (text) => [...new Set(
+  String(text ?? '')
+    .split(/[;,]/)
+    .map((part) => part.replace(/\s+/g, '').toUpperCase())
+    .filter(Boolean),
+)];
 
 /**
  * Độ đầy (%) theo từng ô, ngăn bằng ";". Ô bỏ trống = giữ nguyên mức đầy hiện có (null),
@@ -303,74 +320,269 @@ export const readExcel = async (file) => {
   return XLSX.utils.sheet_to_json(sheet, { header: 1, blankrows: false, raw: false, defval: '' });
 };
 
-/** Nội dung sheet hướng dẫn trong file mẫu — người dùng đọc là làm được. */
-const GUIDE_LINES = [
-  ['HƯỚNG DẪN CẬP NHẬT VỊ TRÍ KỆ BẰNG FILE EXCEL'],
-  [''],
-  ['1. Bấm "Tải danh sách" ở màn Cập nhật vị trí tồn kho để lấy file tồn kho hiện tại.'],
-  ['2. Điền 2 cột BẮT BUỘC ở cuối file: "Kho thực (F3/F7/F10)" và "Vị trí ô kệ".'],
-  ['   - Kho thực chỉ nhận F3 / F7 / F10 và phải đúng khu của kho đang chứa lô hàng.'],
-  ['   - Một lô nằm nhiều ô thì ghi các ô cách nhau bằng dấu ";" — ví dụ: GIF3-A1-1-1;GIF3-A1-2-3'],
-  ['3. Cột "SL lên kệ" đã điền sẵn đúng số lượng đang có:'],
-  ['   - Lô để 1 ô kệ: giữ nguyên số đó.'],
-  ['   - Lô để nhiều ô kệ: ghi số lượng tách nhau bằng ";" theo đúng thứ tự ô kệ — ví dụ 50;25.'],
-  ['   - Bỏ trống thì hệ thống chia đều tồn cho các ô đã khai.'],
-  ['4. Cuộn / Thùng / Ghi chú: thông tin kèm theo ô, không ảnh hưởng số lượng.'],
-  ['5. Cột "Độ đầy (%)" — mức đầy của ô kệ, 0–100, hiện ngay trên sơ đồ kho:'],
-  ['   - Một lô nhiều ô thì ghi % theo đúng thứ tự ô — ví dụ 60;80.'],
-  ['   - Bỏ trống thì ô kệ giữ nguyên mức đầy đang có.'],
-  ['   - Ô đang 100% sẽ không nhận thêm lô mới cho tới khi giảm % xuống.'],
-  ['6. Lưu file rồi bấm "Tải file lên" — hệ thống hiện bảng xem trước:'],
-  ['   ô nào sẽ gán, ô nào sẽ gỡ, bao nhiêu dòng lỗi. Bấm "Áp dụng" mới ghi thật.'],
-  ['   Ghi xong có nút "Hoàn tác" để trả lại đúng vị trí trước khi tải lên.'],
-  [''],
-  ['LƯU Ý'],
-  ['- Không đổi tên cột, không xoá dòng tiêu đề.'],
-  ['- Mã hàng và số lô phải khớp với dòng tồn kho trong file tải về.'],
-  ['- Ô kệ phải đúng định dạng: GIF3-A1-1-1 / GIF10-B2-1-3 / F7-1-1.'],
-  ['- Tải lên lại cùng một lô là cập nhật (không nhân đôi số lượng).'],
+/* ===================== 3. Nội dung sheet hướng dẫn (bảng, không ghi chú trong cột dữ liệu) ===================== */
+/* Bảng 2 — từng cột: cột nào bắt buộc, cột nào được để trống. */
+const GUIDE_COLS = [
+  ['1', 'Lô', 'Bắt buộc', 'KHÔNG được để trống', 'Hệ thống in sẵn — giữ nguyên, dùng để dò đúng lô.', '261221001-3-C0'],
+  ['2', 'Mã hàng', 'Bắt buộc', 'KHÔNG được để trống', 'Hệ thống in sẵn — giữ nguyên.', 'F11CTRS00535'],
+  ['3', 'Tên hàng', 'Bắt buộc', 'KHÔNG được để trống', 'Hệ thống in sẵn — chỉ để đọc.', 'Bộ body sơ sinh in hình gấu'],
+  ['4', 'Style', 'Không bắt buộc', 'Được để trống nếu lô không có style', 'Giữ nguyên nếu đã có.', '1X367310'],
+  ['5', 'Mã kho', 'Bắt buộc', 'KHÔNG được để trống', 'Hệ thống in sẵn — 1 lô nằm nhiều kho thì mỗi kho 1 dòng, cột này để phân biệt.', '102'],
+  ['6', 'Tên kho', 'Không bắt buộc', 'Được để trống', 'Hệ thống in sẵn — chỉ để đọc.', 'Thành phẩm'],
+  ['7', 'Số lượng tồn', 'Bắt buộc', 'KHÔNG được để trống', 'Hệ thống in sẵn = tồn hiện tại. Đây là số TỐI ĐA được lên kệ.', '600'],
+  ['8', 'ĐVT', 'Bắt buộc', 'KHÔNG được để trống', 'Hệ thống in sẵn: PCS / SET / YD / KG …', 'PCS'],
+  ['9', 'Số phiếu', 'Không bắt buộc', 'Được để trống (lô chưa có phiếu)', 'Hệ thống in sẵn — chỉ để đọc.', 'FRGI261221001'],
+  ['10', 'Ngày nhập', 'Không bắt buộc', 'Được để trống', 'Hệ thống in sẵn — chỉ để đọc.', '23/12/2026'],
+  ['11', 'Thành tiền USD', 'Không bắt buộc', 'Được để trống', 'Hệ thống in sẵn — chỉ để đọc.', '540'],
+  ['12', 'Trạng thái', 'Không bắt buộc', 'Không sửa', 'Hệ thống in: Đã gán kệ / Chưa gán kệ — chỉ để đọc.', 'Đã gán kệ'],
+  ['13', WH_MARK, 'BẮT BUỘC ĐIỀN', 'KHÔNG được để trống', 'Chỉ ghi F3 / F7 / F10 và phải đúng khu của kho đang chứa lô (kho 101 → F3/F10, kho 306 → F7/F10 …).', 'F10'],
+  ['14', LOC_MARK, 'BẮT BUỘC ĐIỀN', 'KHÔNG được để trống', 'GIF3-D1-1-1 · GIF10-B2-1-3 · F7-1-1-1. Nhiều ô thì ngăn bằng ";" và phải cùng khu với cột 13.', 'GIF10-B1-1-1;GIF10-B1-1-2'],
+  ['15', 'SL lên kệ', 'Không bắt buộc', 'Được để trống: 1 ô = lấy cả tồn, nhiều ô = chia đều', 'Nhiều ô thì ghi số theo đúng thứ tự ô, ngăn ";". Tổng không vượt quá "Số lượng tồn".', '1200;800'],
+  ['16', 'Cuộn', 'Không bắt buộc', 'Được để trống', 'Số nguyên, chỉ để tham khảo.', '9'],
+  ['17', 'Thùng', 'Không bắt buộc', 'Được để trống', 'Số nguyên, chỉ để tham khảo.', '3'],
+  ['18', 'Ghi chú', 'Không bắt buộc', 'Được để trống', 'Chữ ngắn, không ảnh hưởng số lượng.', 'Hàng để đầu kệ'],
+  ['19', 'Độ đầy (%)', 'Không bắt buộc', 'Được để trống: giữ nguyên mức đầy hiện tại của ô', '0–100. Nhiều ô: ghi theo thứ tự ô ("60;80"), hoặc 1 số áp cho tất cả ô.', '60;80'],
 ];
 
-/** File mẫu: 1 sheet hướng dẫn + 1 sheet dữ liệu đúng các cột ứng dụng đọc. */
-export /* ===================== 4. Xuất file: mẫu hướng dẫn + danh sách tồn kho ===================== */
-const downloadTemplate = async (cards) => {
-  const XLSX = await loadXlsx();
-  const guide = XLSX.utils.aoa_to_sheet(GUIDE_LINES);
-  guide['!cols'] = [{ wch: 110 }];
+/* Bảng 3 — mọi tình huống khi điền; cột "Dòng mẫu" trỏ sang sheet cap_nhat_ke. */
+const GUIDE_CASES = [
+  ['2', 'Lô đã gán kệ, giữ nguyên 1 ô', 'Kho thực + Vị trí ô kệ (đúng ô đang có)', 'SL lên kệ, Độ đầy, Cuộn, Thùng, Ghi chú', 'Vị trí không đổi, số lượng không bị nhân đôi'],
+  ['3', '1 lô → 2 ô kệ', 'Kho thực + 2 ô ngăn ";" + SL "1200;800" (+ Độ đầy "70;55")', 'Ghi chú, Cuộn, Thùng', 'Thêm ô mới, số lượng chia theo từng ô'],
+  ['4', '1 lô → 3 ô kệ, vải YD số lẻ', 'Kho thực + 3 ô + SL "500.5;500;250" + Độ đầy "65;70;55"', 'Cuộn, Thùng, Ghi chú', '3 ô, tổng đúng 1250.5'],
+  ['5', 'Kho 306 nằm khu F7', 'Kho thực = F7, ô kệ dạng F7-1-1-1', 'Độ đầy nếu muốn giữ mức cũ', 'Lên kệ khu F7'],
+  ['6', 'Đơn vị KG / YD, số lẻ', 'SL ghi số lẻ bằng dấu chấm: 145.69', 'Cuộn, Thùng nếu hàng không đóng bao', 'Lên kệ đúng 145.69'],
+  ['7', 'Đổi vị trí sang ô mới', 'Ghi ô MỚI (ô cũ không còn trong danh sách sẽ bị gỡ)', 'Độ đầy nếu muốn giữ', 'Ô cũ bị gỡ, ô mới được gán'],
+  ['8', 'Ô đang đầy 100%', 'Chọn ô khác, hoặc hạ "Độ đầy (%)" của ô đó trước', '—', 'Ô 100% không nhận lô mới'],
+  ['9', 'Lô mới nhập, chưa lên kệ lần nào', 'Kho thực + ô kệ + SL (để trống SL = cả tồn)', 'Độ đầy (trống = 0%)', 'Lần đầu lên kệ'],
+  ['-', 'Lô đang 2 ô, muốn dồn về 1 ô', 'Kho thực + đúng 1 ô + SL = tổng', '—', 'Ô không khai trong file bị gỡ'],
+  ['-', '1 lô nằm nhiều kho', 'File in ra nhiều dòng (mỗi kho 1 dòng): mỗi dòng điền khu của kho đó', '—', 'Các dòng xử lý độc lập'],
+  ['-', 'Muốn gỡ hết khỏi kệ', 'Không làm bằng file — mở chi tiết ô kệ rồi bấm nút gỡ', '—', 'Tránh lỗi "Vị trí ô kệ trống"'],
+  ['-', 'Dòng không muốn cập nhật', 'Xoá CẢ dòng (đừng để lại dòng chỉ có vài ô)', '—', 'Dòng đó không được ghi'],
+  ['10', 'CHỈ điền cột bắt buộc — các cột còn lại để TRỐNG (null)', 'Kho thực + Vị trí ô kệ + SL lên kệ', 'Cuộn, Thùng, Ghi chú, Độ đầy = null (ô trống)', 'Vẫn ghi được: độ đầy giữ mức cũ, không ghi cuộn/thùng/ghi chú'],
+  ['-', 'Bỏ trống cả SL lên kệ', 'Chỉ Kho thực + Vị trí ô kệ', 'SL, Cuộn, Thùng, Ghi chú, Độ đầy = null', '1 ô = lấy cả tồn, nhiều ô = chia đều'],
+];
 
-  const sample = (cards ?? []).slice(0, 8).map((card) => {
-    const code = card.placements?.[0]?.wh || card.row.wh || '101';
-    const frame = (WH_FRAMES_OF[code] ?? ['F3'])[0];
-    const locs = (card.placements ?? []).filter((item) => item.loc);
-    return [
-      card.row.matLot || '',
-      card.row.matNo || '',
-      card.row.matName || '',
-      card.row.style || '',
-      card.row.wh || '',
-      card.row.whName || '',
-      round2(card.row.qty),
-      card.row.unit || '',
-      card.row.doc || '',
-      card.row.whDate ? formatDate(card.row.whDate) : '',
-      Number(card.row.usd) || 0,
-      locs.length ? 'Đã gán kệ' : 'Chưa gán kệ',
-      /* Cột cần điền: kho thực + ô kệ + số lượng (nhiều ô kệ thì ngăn bằng ";"). */
-      locs.length ? frameOfLoc(locs[0].loc) : frame,
-      locs.length ? locs.map((item) => item.loc).join(';')
-        : (frame === 'F7' ? 'F7-1-1' : `${frame === 'F10' ? 'GIF10' : 'GIF3'}-A1-1-1`),
-      locs.length ? placedText(locs, 'qty') : round2(card.row.qty),
-      '', '', '', '',
-    ];
+/* Bảng 4 — lỗi khi xem trước và cách sửa. */
+const GUIDE_ERRORS = [
+  ['Không tìm thấy lô', 'Thiếu Lô/Mã hàng, hoặc lô không có trong file "Tải danh sách"', 'Dùng đúng file tải về, xoá dòng trống, không tự thêm lô mới'],
+  ['Chưa điền Kho thực (F3/F7/F10)', 'Cột 13 để trống', 'Điền F3, F7 hoặc F10'],
+  ['Kho thực "F5" không hợp lệ — chỉ F3/F7/F10', 'Gõ sai khu (F5, GIF3, chữ khác)', 'Chỉ ghi đúng F3 / F7 / F10'],
+  ['Kho này chỉ nằm ở khu F3 / F10', 'Khu không thuộc kho đang chứa lô', 'Đổi sang khu đúng như hệ thống liệt kê'],
+  ['Ô kệ không hợp lệ', 'Trống, sai định dạng, hoặc khác khu với Kho thực', 'Ghi đúng dạng GIF3-D1-1-1 / GIF10-B2-1-3 / F7-1-1-1 và cùng khu'],
+  ['Số lượng vượt quá tồn của lô (tối đa 600 PCS)', 'Tổng SL lớn hơn tồn hiện tại', 'Giảm SL để tổng ≤ tồn'],
+  ['Số lượng không khớp số ô kệ', 'SL ghi nhiều số nhưng khác số ô và khác 1', 'Ghi đúng số ô, hoặc chỉ 1 số, hoặc để trống'],
+];
+
+/**
+ * 9 dòng ví dụ của sheet dữ liệu mẫu — viết tay để phủ đủ mọi trường hợp hợp lệ,
+ * không phụ thuộc dữ liệu thật (tồn kho thật có thể thiếu trường hợp).
+ * Thứ tự cột = STOCK_FILE_COLS (12 thông tin + 7 cột cần điền).
+ * Cách điền của từng dòng KHÔNG ghi trong bảng: xem bảng 3 ở sheet "Huong dan"
+ * (cột "Dòng mẫu" trỏ đúng số dòng bên sheet dữ liệu):
+ *   1. 1 lô → 1 ô kệ (TP, kho 102 → F10)
+ *   2. 1 lô → 2 ô kệ, số lượng + độ đầy chia theo ô (TP)
+ *   3. 1 lô → 3 ô kệ, vải YD số lẻ (NPL, kho 101 → F3)
+ *   4. 1 lô → 1 ô kệ khu F7, đơn vị SET (BTP, kho 306)
+ *   5. 1 lô → 1 ô kệ, đơn vị KG số lẻ (NPL, kho 101 → F10)
+ *   6. 1 lô → 2 ô kệ để chuyển từ ô cũ sang ô mới
+ *   7. 1 lô → 2 ô kệ trong cùng dãy, ô đang đầy 100%
+ *   8. 1 lô chưa gán kệ lần nào (Trạng thái: Chưa gán kệ)
+ *   9. Chỉ điền 2 cột bắt buộc + SL, 4 cột điền thêm để TRỐNG (null) — xem dòng 10
+ */
+const SAMPLE_ROWS = [
+  ['261221001-3-C0', 'F11CTRS00535', 'Bộ body sơ sinh in hình gấu (3 chi tiết)', '1X367310',
+    '102', 'Thành phẩm', 600, 'PCS', 'FRGI261221001', '23/12/2026', 540, 'Chưa gán kệ',
+    'F10', 'GIF10-A3-2-1', 600, 0, 12, 'Hàng để đầu kệ', 60],
+  ['261107002-5-C0', 'F1HCTRS00033', 'Túi ngủ cho bé Wearable Blanket W990610', 'W990610',
+    '102', 'Thành phẩm', 2000, 'PCS', 'FRGI261107002', '18/12/2026', 1800, 'Đã gán kệ',
+    'F10', 'GIF10-B1-1-1;GIF10-B1-1-2', '1200;800', 0, 40,
+    'Đóng gói túi PE', '70;55'],
+  ['251213004-18-G-Z103', 'M11301W00130', 'K0374 CVC JERSEY 60C/40P 150G 71 inch WHITE', 'F26-L940-ADZ-NK-56',
+    '101', 'Nguyên phụ liệu', 1250.5, 'YD', 'PVN251213004', '24/12/2025', 1875.75, 'Đã gán kệ',
+    'F3', 'GIF3-D1-1-1;GIF3-D1-1-2;GIF3-D2-1-1', '500.5;500;250', 9, 3,
+    'Lô vải để giá trên', '65;70;55'],
+  ['306S1CTRS106101-261223-2', '1S1CTRS106101', 'Áo thun bé gái Top1X332010A', '1X332010A',
+    '306', 'Bán thành phẩm', 1000, 'SET', 'PN306261223', '23/12/2026', 950, 'Chưa gán kệ',
+    'F7', 'F7-1-1-1', 1000, 0, 20, 'Để cùng pallet', 80],
+  ['250709004-20-G-F153', 'M25000100270', 'Sợi cotton 21S nhập khẩu WH10417 - 富春', '190206J201A',
+    '101', 'Nguyên phụ liệu', 145.69, 'KG', 'PVN250709004', '22/07/2025', 661.27, 'Đã gán kệ',
+    'F10', 'GIF10-C2-1-3', 145.69, 4, 1, '4 bao, 1 thùng', 45],
+  ['261222005-1-C0', 'F11CTRS00535', 'Bộ body sơ sinh in hình gấu (3 chi tiết)', '1X367310',
+    '102', 'Thành phẩm', 800, 'PCS', 'FRGI261222005', '24/12/2026', 720, 'Đã gán kệ',
+    'F10', 'GIF10-A3-2-2;GIF10-A3-3-1', '600;200', 0, 16,
+    'Chuyển từ ô cũ sang', '50;25'],
+  ['261207013-1-C0', 'F11CTRS00488', 'Quần dài bé trai kaki in hình khủng long', '1X359021',
+    '102', 'Thành phẩm', 1200, 'PCS', 'FRGI261207013', '20/12/2026', 1080, 'Đã gán kệ',
+    'F10', 'GIF10-D4-1-1;GIF10-D4-1-2', '700;500', 0, 24,
+    'Ô đầu đã đầy', '100;65'],
+  ['261222014-3-C0', 'F11CTRS00512', 'Áo khoác gió bé gái 2 lớp có mũ', '1X361140',
+    '102', 'Thành phẩm', 350, 'PCS', 'FRGI261222014', '24/12/2026', 402.5, 'Chưa gán kệ',
+    'F10', 'GIF10-E1-2-1', 350, 0, 7, 'Lô mới nhập', 40],
+  /* Dòng 10 — ca "null": chỉ điền 2 cột bắt buộc + SL, các cột điền thêm để trống hẳn. */
+  ['261225011-2-C0', 'F11CTRS00535', 'Bộ body sơ sinh in hình gấu (3 chi tiết)', '1X367310',
+    '102', 'Thành phẩm', 480, 'PCS', 'FRGI261225011', '25/12/2026', 432, 'Đã gán kệ',
+    'F10', 'GIF10-A3-1-1', 480, '', '', '', ''],
+];
+
+/* ---- Dựng sheet "Huong dan": mọi ghi chú nằm NGOÀI bảng dữ liệu, dạng bảng có cột rõ ràng ---- */
+const GUIDE_WIDTHS = [{ wch: 8 }, { wch: 26 }, { wch: 21 }, { wch: 33 }, { wch: 50 }, { wch: 23 }];
+const GUIDE_RULES = [
+  'File để điền: bấm "Tải danh sách" ở màn Update stock location rồi mở file vừa tải.',
+  'Không tự tạo file mới, không đổi tên cột, không xoá dòng tiêu đề (dòng 1).',
+  'Mỗi dòng = 1 lô × 1 kho. Cột A–L là thông tin hệ thống in ra: KHÔNG sửa, KHÔNG xoá, KHÔNG để trống.',
+  'Chỉ điền 7 cột cuối (M–S). BẮT BUỘC: "Kho thực (F3/F7/F10)" và "Vị trí ô kệ" — tiêu đề nền CAM.',
+  '5 cột còn lại (SL lên kệ, Cuộn, Thùng, Ghi chú, Độ đầy) để trống được — tiêu đề nền XANH LÁ.',
+  'Dòng không muốn cập nhật: xoá CẢ dòng, đừng để lại dòng chỉ có vài ô (sẽ báo "Không tìm thấy lô").',
+  'Số lẻ dùng dấu chấm (1250.5). Dấu ";" để ngăn nhiều ô kệ hoặc nhiều số lượng.',
+  'Không dùng dấu "," cho số lẻ — dấu "," được hiểu là ngăn cách giữa các ô kệ.',
+  'Sheet "cap_nhat_ke" là 9 dòng ví dụ; cột "Dòng mẫu" ở bảng 3 cho biết mỗi dòng là tình huống nào.',
+  'Xoá 9 dòng ví dụ trước khi dán dữ liệu thật, chỉ giữ lại dòng tiêu đề.',
+];
+const GUIDE_STEPS = [
+  '1. Bấm "Tải danh sách" ở màn Update stock location rồi mở file vừa tải.',
+  '2. Điền "Kho thực (F3/F7/F10)" và "Vị trí ô kệ"; các cột khác điền thêm nếu cần (xem bảng 2).',
+  '3. Lưu file, bấm "Tải file lên" → bảng xem trước: ô nào gán, ô nào gỡ, dòng nào lỗi (lỗi ghi ngay trên dòng).',
+  '4. Sửa các dòng lỗi theo bảng 4 rồi tải lại, sau đó bấm "Áp dụng" mới ghi thật.',
+  '5. Ghi nhầm thì bấm "Hoàn tác" để trả lại đúng vị trí trước khi tải lên.',
+];
+
+const buildGuideSheet = (XLSX) => {
+  const rows = [];
+  const kinds = [];
+  const merges = [];
+  const spans = [];
+  const add = (cells, kind, span = 0) => {
+    rows.push(cells);
+    kinds.push(kind);
+    spans.push(span);
+    if (span) merges.push({ s: { r: rows.length - 1, c: 0 }, e: { r: rows.length - 1, c: span - 1 } });
+    return rows.length - 1;
+  };
+
+  add(['HƯỚNG DẪN CẬP NHẬT VỊ TRÍ KỆ BẰNG FILE EXCEL'], 'title', 6);
+  add(['Bảng 2: từng cột có bắt buộc hay được để trống. Bảng 3: các tình huống khi điền. Bảng 4: cách sửa lỗi.'], 'sub', 6);
+  add([], '');
+
+  add(['1. QUY TẮC CHUNG'], 'section', 6);
+  GUIDE_RULES.forEach((line, index) => add([`${index + 1}. ${line}`], 'bullet', 6));
+  add([], '');
+
+  add(['2. TỪNG CỘT — BẮT BUỘC HAY ĐƯỢC ĐỂ TRỐNG'], 'section', 6);
+  add(['#', 'Cột', 'Bắt buộc?', 'Được để trống?', 'Cách ghi / định dạng', 'Ví dụ'], 'head');
+  GUIDE_COLS.forEach((line) => add(line, 'cell'));
+  add([], '');
+
+  add(['3. CÁC TÌNH HUỐNG — ĐIỀN GÌ, ĐỂ TRỐNG GÌ'], 'section', 6);
+  add(['Dòng mẫu', 'Tình huống', 'Điền gì', 'Để trống gì', 'Kết quả sau khi bấm Áp dụng', ''], 'head5');
+  GUIDE_CASES.forEach((line) => add([...line, ''], 'cell5'));
+  add([], '');
+
+  add(['4. LỖI KHI XEM TRƯỚC VÀ CÁCH SỬA'], 'section', 6);
+  add(['Thông báo', '', 'Nguyên nhân', '', 'Cách sửa', ''], 'head-err');
+  GUIDE_ERRORS.forEach((line) => add([line[0], '', line[1], '', line[2], ''], 'cell-err'));
+  add([], '');
+
+  add(['5. QUY TRÌNH'], 'section', 6);
+  GUIDE_STEPS.forEach((line) => add([line], 'bullet', 6));
+
+  const sheet = XLSX.utils.aoa_to_sheet(rows);
+  sheet['!cols'] = GUIDE_WIDTHS;
+  sheet['!merges'] = merges;
+
+  /* Gộp ô cho bảng 3 (cột cuối) và bảng 4 (2 cặp cột). */
+  const caseFirst = rows.findIndex((row, index) => kinds[index] === 'head5');
+  const caseLast = rows.findIndex((row, index) => kinds[index] === 'head-err');
+  for (let r = caseFirst; r < caseLast; r += 1) {
+    if (kinds[r] === 'head5' || kinds[r] === 'cell5') {
+      sheet['!merges'].push({ s: { r, c: 4 }, e: { r, c: 5 } });
+    }
+  }
+  rows.forEach((row, r) => {
+    if (kinds[r] !== 'head-err' && kinds[r] !== 'cell-err') return;
+    sheet['!merges'].push({ s: { r, c: 0 }, e: { r, c: 1 } });
+    sheet['!merges'].push({ s: { r, c: 2 }, e: { r, c: 3 } });
+    sheet['!merges'].push({ s: { r, c: 4 }, e: { r, c: 5 } });
   });
 
-  const data = XLSX.utils.aoa_to_sheet([STOCK_FILE_COLS, ...sample]);
+  /* Chiều cao: dòng gộp ô phải đặt tay (Excel không tự giãn ô gộp), dòng bảng để trống
+     chiều cao để Excel tự giãn theo nội dung. */
+  const widthAt = (from, to) => GUIDE_WIDTHS.slice(from, to + 1).reduce((acc, col) => acc + col.wch, 0);
+  const lineCount = (text, chars) => String(text ?? '')
+    .split('\n')
+    .reduce((acc, part) => acc + Math.max(1, Math.ceil((part.length + 1) / chars)), 0);
+  sheet['!rows'] = rows.map((row, r) => {
+    const kind = kinds[r];
+    if (!row.length) return { hpt: 8 };
+    if (kind === 'title') return { hpt: 24 };
+    if (kind === 'section') return { hpt: 20 };
+    if (kind === 'sub' || kind === 'bullet') {
+      const lines = lineCount(row[0], widthAt(0, 5) - 2);
+      return { hpt: Math.min(120, 15.5 * lines + 1) };
+    }
+    /* Bảng: để Excel tự giãn dòng theo nội dung. */
+    return {};
+  });
+
+  /* Tô màu: tiêu đề mục, dòng đầu bảng, xen kẽ dòng dữ liệu. */
+  const thin = { style: 'thin', color: { rgb: 'C9D4E3' } };
+  const border = { top: thin, bottom: thin, left: thin, right: thin };
+  const wrap = { vertical: 'top', wrapText: true };
+  rows.forEach((row, r) => {
+    const kind = kinds[r];
+    if (!row.length) return;
+    row.forEach((text, c) => {
+      const cell = sheet[XLSX.utils.encode_cell({ r, c })];
+      if (!cell) return;
+      if (kind === 'title') {
+        cell.s = { font: { bold: true, sz: 15, color: { rgb: '1D4E89' } }, alignment: { vertical: 'center' } };
+      } else if (kind === 'sub') {
+        cell.s = { font: { italic: true, sz: 10.5, color: { rgb: '5B6B84' } }, alignment: wrap };
+      } else if (kind === 'section') {
+        cell.s = {
+          font: { bold: true, sz: 12, color: { rgb: 'FFFFFF' } },
+          fill: { patternType: 'solid', fgColor: { rgb: '1D4E89' } },
+          alignment: { vertical: 'center' },
+        };
+      } else if (kind === 'bullet') {
+        cell.s = { font: { sz: 10.5, color: { rgb: '2A2440' } }, alignment: wrap };
+      } else if (kind === 'head' || kind === 'head5' || kind === 'head-err') {
+        if (!cell.v) return;
+        cell.s = {
+          font: { bold: true, sz: 10.5, color: { rgb: 'FFFFFF' } },
+          fill: { patternType: 'solid', fgColor: { rgb: '2F5B8F' } },
+          alignment: { horizontal: 'left', vertical: 'center', wrapText: true },
+          border,
+        };
+      } else if (kind === 'cell' || kind === 'cell5' || kind === 'cell-err') {
+        if (!cell.v) return;
+        /* Hai cột bắt buộc điền: chữ cam đậm cho dễ thấy. */
+        const strong = /BẮT BUỘC ĐIỀN/.test(String(row[2] ?? ''));
+        cell.s = {
+          font: { sz: 10.5, bold: !!strong, color: { rgb: strong ? 'C2410C' : '2A2440' } },
+          fill: { patternType: 'solid', fgColor: { rgb: 'F7FAFD' } },
+          alignment: wrap,
+          border,
+        };
+      }
+    });
+  });
+
+  return sheet;
+};
+
+/** File mẫu: sheet dữ liệu mẫu đứng TRƯỚC, sheet hướng dẫn đứng sau. */
+export /* ===================== 4. Xuất file: mẫu hướng dẫn + danh sách tồn kho ===================== */
+const downloadTemplate = async () => {
+  const XLSX = await loadXlsx();
+
+  const data = XLSX.utils.aoa_to_sheet([STOCK_FILE_COLS, ...SAMPLE_ROWS]);
   data['!cols'] = STOCK_FILE_WIDTHS;
   paintHeader(XLSX, data, STOCK_FILE_COLS.length);
 
   const book = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(book, guide, 'Huong dan');
+  /* Sheet đầu tiên là sheet người dùng điền — mở file là thấy ngay dữ liệu mẫu. */
   XLSX.utils.book_append_sheet(book, data, 'cap_nhat_ke');
+  XLSX.utils.book_append_sheet(book, buildGuideSheet(XLSX), 'Huong dan');
   XLSX.writeFile(book, 'mau-cap-nhat-vi-tri-ke.xlsx');
 };
 
@@ -387,6 +599,10 @@ export const downloadStockFile = async (rows, shelf) => {
     const locs = placed.some((item) => item.qty > 0)
       ? placed
       : placed.map((item, index) => ({ ...item, qty: evenSplit(round2(row.qty), placed.length)[index] }));
+    /* Cột "Kho thực" phải điền sẵn, nếu để trống thì tải lên lại là mọi dòng báo lỗi
+       "thiếu Kho thực". Lô chưa lên kệ thì gợi ý khu đầu tiên mà kho của lô đó thuộc về. */
+    const ownFrames = framesOfRow(row);
+    const guessFrame = WH_FRAMES.filter((frame) => ownFrames.has(frame))[0] ?? '';
     return [
       row.matLot || '',
       row.matNo || '',
@@ -400,7 +616,7 @@ export const downloadStockFile = async (rows, shelf) => {
       row.whDate ? formatDate(row.whDate) : '',
       Number(row.usd) || 0,
       locs.length ? 'Đã gán kệ' : 'Chưa gán kệ',
-      locs.length ? frameOfLoc(locs[0].loc) : '',
+      locs.length ? (frameOfLoc(locs[0].loc) || guessFrame) : guessFrame,
       locs.length ? locs.map((item) => item.loc).join(';') : '',
       locs.length ? placedText(locs, 'qty') : round2(row.qty),
       '', '', '', '',
@@ -489,6 +705,9 @@ export const entryOfLine = (line, cell) => {
     mat_name: line.row?.matName || '',
     lot: line.lot,
     st_no: line.row?.wh || '',
+    /* Đi từ danh sách tồn kho: máy chủ ghi add_flag = 3, dòng này khoá vĩnh viễn nút
+       "Yêu cầu nhập kho chính thức" (hàng đã nằm trong kho). */
+    src: 'stock',
     pn_no: isStock ? docNo || '' : '',
     pn_id: isStock ? docId || '' : '',
     qty: cell.qty,
@@ -515,6 +734,8 @@ export const entryOfSnapshot = (snap, cell) => {
     mat_name: snap.matName || '',
     lot: snap.lot,
     st_no: snap.st || '',
+    /* Hoàn tác dòng của danh sách tồn kho → vẫn giữ khoá "không yêu cầu nhập kho". */
+    src: 'stock',
     pn_no: isStock ? docNo || '' : '',
     pn_id: isStock ? docId || '' : '',
     qty: cell.qty,
