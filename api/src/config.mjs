@@ -30,6 +30,16 @@ export const config = {
     enabled: asBool(env.GUEST_ENABLED, true),
     username: String(env.GUEST_USER ?? 'guest').trim() || 'guest',
     password: env.GUEST_PASSWORD ?? 'Guest@2026',
+    /* Chỉ cho dùng tài khoản khách khi máy người dùng ở trong mạng nội bộ công ty.
+       Người vào bằng tên miền Internet (qua Cloudflare) không dùng được tài khoản này.
+       Muốn mở lại cho cả bên ngoài: GUEST_LAN_ONLY=false. */
+    lanOnly: asBool(env.GUEST_LAN_ONLY, true),
+    /* Dải mạng nội bộ được phép, cách nhau bằng dấu phẩy. Để trống = mọi dải riêng
+       (10.x, 172.16–31.x, 192.168.x) và chính máy chủ. Ví dụ: 172.18.0.0/16,192.168.1.0/24 */
+    lanNets: String(env.GUEST_LAN_NETS ?? '')
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean),
   },
   db: {
     server: env.DB_SERVER || '',

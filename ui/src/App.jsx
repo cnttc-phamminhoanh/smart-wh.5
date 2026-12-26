@@ -5,6 +5,7 @@ import ChangePasswordModal from './components/ChangePasswordModal.jsx';
 import LoginPage from './components/LoginPage.jsx';
 import PoListPage from './PoListPage.jsx';
 import { useI18n } from './lib/i18n.jsx';
+import { GuestProvider } from './lib/guest.jsx';
 import { parseLoc } from './lib/qr.js';
 
 /**
@@ -115,12 +116,14 @@ export default function App() {
   }
 
   return (
-    <PoListPage
-      user={session.user}
-      mode={session.mode ?? 'demo'}
-      onModeChange={(mode) => setSession((current) => (current ? { ...current, mode } : current))}
-      onLogout={logout}
-      initialScanLoc={scanLoc}
-    />
+    <GuestProvider guest={session.user.role === 'guest'}>
+      <PoListPage
+        user={session.user}
+        mode={session.mode ?? 'demo'}
+        onModeChange={(mode) => setSession((current) => (current ? { ...current, mode } : current))}
+        onLogout={logout}
+        initialScanLoc={scanLoc}
+      />
+    </GuestProvider>
   );
 }

@@ -581,16 +581,18 @@ export default function PoTable({
             <Columns3 size={14} />
             {forceAll ? t('table.allColsOn') : t('table.allCols')}
           </button>
-          {/* Nút xuất Excel đứng cuối dãy nút cho dễ tìm */}
-          <button
-            type="button"
-            className="view-toggle btn-export is-icon"
-            onClick={exportExcel}
-            aria-label={t('table.export')}
-            title={t('table.exportTitle')}
-          >
-            <FileSpreadsheet size={15} />
-          </button>
+          {/* Nút xuất Excel đứng cuối dãy nút cho dễ tìm. Khách chỉ xem nên không có nút này. */}
+          {!readOnly && (
+            <button
+              type="button"
+              className="view-toggle btn-export is-icon"
+              onClick={exportExcel}
+              aria-label={t('table.export')}
+              title={t('table.exportTitle')}
+            >
+              <FileSpreadsheet size={15} />
+            </button>
+          )}
         </div>
       </div>
 
