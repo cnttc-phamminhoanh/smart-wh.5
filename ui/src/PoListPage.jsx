@@ -528,7 +528,6 @@ export default function PoListPage({
             onSearch={searchType}
             onClear={clearType}
             groups={groups}
-            busy={loading && Boolean(data)}
           />
 
           <StatsBar stats={data?.stats} loading={loading && !data} />

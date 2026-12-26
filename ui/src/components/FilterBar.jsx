@@ -29,7 +29,7 @@ const writeRecent = (list) => {
  * Một ô tìm kiếm duy nhất + nút "Tìm" (Enter cũng được).
  * Bấm vào ô sẽ hiện gợi ý: từ khóa tìm gần đây (xoá được) và nhóm mã của tài khoản.
  */
-export default function FilterBar({ value, onSearch, onClear, groups = [], busy = false }) {
+export default function FilterBar({ value, onSearch, onClear, groups = [] }) {
   const { t } = useI18n();
   const [text, setText] = useState(value ?? '');
   const [recent, setRecent] = useState(readRecent);
@@ -216,7 +216,9 @@ export default function FilterBar({ value, onSearch, onClear, groups = [], busy 
           </div>
         </div>
 
-        <button type="submit" className="search-go" disabled={busy} data-spin={busy}>
+        {/* Nút Tìm giữ nguyên dáng mọi lúc: đang tải danh sách là việc của bảng,
+            không làm nút mờ đi hay quay kính lúp. */}
+        <button type="submit" className="search-go">
           <Search size={13} />
           {t('filter.search')}
         </button>

@@ -61,7 +61,7 @@ export default function LotDetail({ card, tab, onClose, onPick, onAssign }) {
               </i>
             </span>
           </div>
-          <button type="button" className="stk-x" onClick={onClose} aria-label="Close">
+          <button type="button" className="stk-x" onClick={onClose} aria-label={t('stock.close')} title={t('stock.close')}>
             <X size={14} />
           </button>
         </div>
