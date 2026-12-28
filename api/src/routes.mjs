@@ -39,6 +39,7 @@ import { runStockSync, stockSyncStatus } from './stock-sync.mjs';
 import { getFailPanel, getKpiDetail, getKpiSummary } from './kpi.mjs';
 import { loadInboundBoard } from './scm-notice.mjs';
 import { lotsOfPo } from './po-lots.mjs';
+import { readCache, writeCache } from './cache-disk.mjs';
 
 /**
  * Nhóm mã / dãy kệ: đã nối SQL Server và đã tạo bảng swh.* thì đọc từ DB,
@@ -691,12 +692,18 @@ apiRouter.get('/dashboard/detail', async (req, res, next) => {
    Giữ kết quả trong bộ nhớ và tính lại ngầm: khách mở dashboard luôn nhận số có sẵn ngay,
    số liệu cũ nhất chỉ 30 giây. */
 let kpiCache = { at: 0, data: null, running: false };
+/* Máy chủ chạy lại: lấy 4 con số đã tính lần trước ra dùng ngay, khỏi chờ câu KPI nặng. */
+{
+  const saved = readCache('kpi');
+  if (saved?.payload) kpiCache = { at: saved.at, data: saved.payload, running: false };
+}
 const refreshKpi = () => {
   if (kpiCache.running) return;
   kpiCache = { ...kpiCache, running: true };
   getKpiSummary()
     .then((data) => {
       kpiCache = { at: Date.now(), data, running: false };
+      writeCache('kpi', data);
     })
     .catch(() => {
       kpiCache = { ...kpiCache, running: false };
@@ -717,7 +724,9 @@ apiRouter.get('/dashboard/kpi', async (req, res, next) => {
     }
     res.json(kpiCache.data);
   } catch (err) {
-    kpiCache = { at: 0, data: null, running: false };
+    /* Lỗi một lượt không xoá số đang có: vẫn hiện số cũ, lượt sau tính lại. */
+    kpiCache = { ...kpiCache, running: false };
+    if (!kpiCache.data) kpiCache = { at: 0, data: null, running: false };
     next(err);
   }
 });

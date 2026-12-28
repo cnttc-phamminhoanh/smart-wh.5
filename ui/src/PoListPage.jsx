@@ -123,7 +123,7 @@ export default function PoListPage({
   // Dãy kệ tài khoản tự khai báo là mình quản lý (dùng cho gợi ý ô trống).
   useEffect(() => {
     const controller = new AbortController();
-    api.myRacks(controller.signal)
+    api.myRacks('F3', controller.signal)
       .then((result) => setMyRacks(result.racks ?? []))
       .catch(() => setMyRacks([]));
     return () => controller.abort();
@@ -182,10 +182,14 @@ export default function PoListPage({
       controller.abort();
       clearInterval(timer);
     };
-  }, [reloadToken, view]);
+  }, [reloadToken]);
 
   /* Việc tồn kho đang chờ thủ kho xử lý: đếm sẵn để hộp thông báo trên header cũng báo.
-     Làm mới mỗi phút, khi quay lại tab, và sau khi đóng trang tồn kho (vừa xử lý xong). */
+     Làm mới mỗi phút, khi quay lại cửa sổ, và NGAY SAU KHI ĐÓNG trang tồn kho (vừa xử lý xong).
+     Không đếm lại lúc mở hộp hay lúc chuyển tab: mở hộp thì bản thân hộp đã đếm,
+     chuyển tab không làm số việc thay đổi — trước đây mỗi lần như vậy lại bắn thêm
+     2–3 lượt hỏi máy chủ, khiến giao diện khựng lại. */
+  const stockWasOpen = useRef(false);
   useEffect(() => {
     if (user?.role === 'guest') return undefined;
     const controller = new AbortController();
@@ -198,7 +202,9 @@ export default function PoListPage({
         setStockNotif({ ded: Number(ded?.total) || 0, st: Number(st?.total) || 0 });
       });
     };
-    tick();
+    const justClosed = stockWasOpen.current && !stockOpen;
+    stockWasOpen.current = stockOpen;
+    if (!stockOpen || justClosed) tick();
     const timer = setInterval(tick, 60000);
     const onFocus = () => tick();
     window.addEventListener('focus', onFocus);
@@ -207,7 +213,7 @@ export default function PoListPage({
       clearInterval(timer);
       window.removeEventListener('focus', onFocus);
     };
-  }, [user?.role, reloadToken, view, stockOpen]);
+  }, [user?.role, reloadToken, stockOpen]);
 
   useEffect(() => {
     const controller = new AbortController();

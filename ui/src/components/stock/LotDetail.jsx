@@ -4,7 +4,7 @@ import { Boxes, X } from 'lucide-react';
 
 import { api } from '../../api.js';
 import { formatDate, formatNumber, formatUsd } from '../../lib/format.js';
-import { useI18n } from '../../lib/i18n.jsx';
+import { useI18n, whLabel } from '../../lib/i18n.jsx';
 import { DOC_KIND_KEY, frameOfLoc, whPairs } from '../../lib/stock-file.js';
 import MatCode from '../MatCode.jsx';
 
@@ -13,7 +13,7 @@ import MatCode from '../MatCode.jsx';
  * Dòng NPL hiện thêm số đơn tạm nhập T8 (đọc từ pur_notice2 theo mã hàng + số lô).
  */
 export default function LotDetail({ card, tab, onClose, onPick, onAssign }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const row = card.row;
   const cells = (card.placements ?? []).filter((item) => item.loc);
   const isNpl = String(row.matKind || '').toUpperCase() === 'NPL';
@@ -90,7 +90,7 @@ export default function LotDetail({ card, tab, onClose, onPick, onAssign }) {
                   {DOC_KIND_KEY[row.docKind] ? <i className="stk-doc-kind" data-kind={row.docKind}>{t(DOC_KIND_KEY[row.docKind])}</i> : null}
                 </span>
               ))}
-              {item(t('stock.whWord'), whPairs(row).map(({ code, name }) => `${code}${name ? ` · ${name}` : ''}`).join(' / '))}
+              {item(t('stock.whWord'), whPairs(row).map(({ code, name }) => `${code}${name ? ` · ${whLabel(t, code, name, lang)}` : ''}`).join(' / '))}
               {item(t('stock.col.whDate'), row.whDate ? formatDate(row.whDate) : '')}
               {item(t('stock.d.style'), row.style)}
               {item(t('stock.d.reason'), row.reason)}

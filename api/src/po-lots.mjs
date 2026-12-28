@@ -142,6 +142,7 @@ export const noticesOfRows = async (rows) => {
     if (lot && (!hit.lots.has(lot) || at > hit.lots.get(lot))) hit.lots.set(lot, at);
   });
 
+  /* Mới nhất trước. */
   const newestFirst = (map) => [...map.entries()]
     .sort((a, b) => (b[1] || '').localeCompare(a[1] || '') || b[0].localeCompare(a[0]))
     .map(([value]) => value);

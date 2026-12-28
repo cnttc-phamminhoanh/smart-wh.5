@@ -64,13 +64,40 @@ const mapUser = (row) => ({
   tokenVersion: row.token_version,
   lastLoginAt: row.last_login_at ?? null,
   createdAt: row.created_at ?? null,
+  /* Thông tin nhân sự lấy từ "Danh sách kho.xlsx": tổ, bộ phận, vị trí, xưởng, loại hàng. */
+  teamNo: row.team_no ?? null,
+  deptParent: row.dept_parent ?? null,
+  dept: row.dept ?? null,
+  jobTitle: row.job_title ?? null,
+  workshop: row.workshop ?? null,
+  materialType: row.material_type ?? null,
   ...(row.group_count === undefined ? {} : { groupCount: row.group_count }),
   ...(row.rack_count === undefined ? {} : { rackCount: row.rack_count }),
 });
 
+/**
+ * Các ô thông tin nhân sự: tên gửi lên → tên cột trong bảng + số ký tự tối đa.
+ * Đặt một chỗ để lúc đọc, lúc tạo và lúc sửa đều dùng chung, không lệch nhau.
+ */
+const PROFILE_FIELDS = {
+  teamNo: { col: 'team_no', max: 10 },
+  deptParent: { col: 'dept_parent', max: 120 },
+  dept: { col: 'dept', max: 200 },
+  jobTitle: { col: 'job_title', max: 200 },
+  workshop: { col: 'workshop', max: 40 },
+  materialType: { col: 'material_type', max: 120 },
+};
+
+const cleanProfileValue = (value, max) => {
+  if (value === undefined || value === null) return null;
+  const text = String(value).replace(/\s+/g, ' ').trim();
+  return text ? text.slice(0, max) : null;
+};
+
 const USER_COLUMNS = `
   u.id, u.username, u.display_name, u.role, u.status, u.must_change,
   u.token_version, u.last_login_at, u.created_at,
+  u.team_no, u.dept_parent, u.dept, u.job_title, u.workshop, u.material_type,
   (SELECT COUNT(*) FROM swh.user_groups g WHERE g.user_id = u.id) AS group_count,
   (SELECT COUNT(*) FROM swh.user_racks r WHERE r.user_id = u.id) AS rack_count`;
 
@@ -176,7 +203,7 @@ const assertPassword = (password) => {
   return value;
 };
 
-export const createUser = async ({ username, password, role = 'user', actor = null }) => {
+export const createUser = async ({ username, password, role = 'user', actor = null, profile = {} }) => {
   const name = String(username ?? '').trim();
   if (!USERNAME_PATTERN.test(name)) {
     throw httpError(400, 'BAD_USERNAME', 'Tên đăng nhập 3–32 ký tự, chỉ chữ, số và . _ -');
@@ -194,11 +221,17 @@ export const createUser = async ({ username, password, role = 'user', actor = nu
   if (exists.length) throw httpError(409, 'USERNAME_TAKEN', 'Tên đăng nhập đã có người dùng');
 
   const { salt, hash } = newPasswordRecord(secret);
-  await query(`
-    INSERT INTO swh.users (username, display_name, role, status, password_salt, password_hash,
-                           must_change, created_by, created_at)
-    VALUES (@name, @displayName, @role, 'active', @salt, @hash, 1, @actor, sysutcdatetime())`,
-  { name, displayName: employee.empName.slice(0, 120) || null, role, salt, hash, actor });
+  /* Thông tin nhân sự (tổ / bộ phận / vị trí / xưởng / loại hàng) — không bắt buộc. */
+  const cols = ['username', 'display_name', 'role', 'status', 'password_salt', 'password_hash',
+    'must_change', 'created_by', 'created_at'];
+  const vals = ['@name', '@displayName', '@role', "'active'", '@salt', '@hash', '1', '@actor', 'sysutcdatetime()'];
+  const params = { name, displayName: employee.empName.slice(0, 120) || null, role, salt, hash, actor };
+  Object.entries(PROFILE_FIELDS).forEach(([key, { col, max }]) => {
+    cols.push(col);
+    vals.push(`@${col}`);
+    params[col] = cleanProfileValue(profile?.[key], max);
+  });
+  await query(`INSERT INTO swh.users (${cols.join(', ')}) VALUES (${vals.join(', ')})`, params);
 
   const rows = await query(`SELECT ${USER_COLUMNS} FROM swh.users u WHERE u.username = @name`, { name });
   const user = mapUser(rows[0]);
@@ -237,6 +270,13 @@ export const updateUser = async (id, patch, actor = null) => {
     sets.push('display_name = @displayName');
     params.displayName = patch.displayName ? String(patch.displayName).trim().slice(0, 120) : null;
   }
+
+  /* Sửa thông tin nhân sự: chỉ ghi những ô được gửi lên, ô gửi rỗng nghĩa là xoá. */
+  Object.entries(PROFILE_FIELDS).forEach(([key, { col, max }]) => {
+    if (patch[key] === undefined) return;
+    sets.push(`${col} = @${col}`);
+    params[col] = cleanProfileValue(patch[key], max);
+  });
 
   if (!sets.length) return current;
 

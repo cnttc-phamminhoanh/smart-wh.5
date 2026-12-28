@@ -8,17 +8,67 @@ import { useI18n } from '../lib/i18n.jsx';
 import useAutoRefresh from '../lib/useAutoRefresh.js';
 import EmployeePicker from './EmployeePicker.jsx';
 import Select from './Select.jsx';
+import { jobRank, jobTone, orgLabel, orgLabels } from '../lib/org-terms.js';
 
-const EMPTY_FORM = { employee: null, password: '', role: 'user' };
+const EMPTY_FORM = {
+  employee: null,
+  password: '',
+  role: 'user',
+  teamNo: '',
+  dept: '',
+  jobTitle: '',
+  workshop: '',
+  materialType: '',
+};
 
-/** Admin lên đầu, còn lại theo tên đăng nhập — giữ thứ tự ổn định khi thêm dòng mới. */
+/* Năm ô thông tin nhân sự, dùng chung cho form tạo và hộp sửa.
+   `wide` = ô cần chỗ rộng hơn (tên bộ phận, vị trí thường dài).
+   Bộ phận mẹ không hiện ở đây: cả 32 người đều là "Kho", hiện ra chỉ rối mắt —
+   cột vẫn còn trong bảng, API vẫn đọc được, chỉ là không bày lên màn hình. */
+const PROFILE_FIELDS = [
+  { key: 'teamNo', label: 'users.team', max: 10 },
+  { key: 'workshop', label: 'users.workshop', max: 40 },
+  { key: 'dept', label: 'users.dept', max: 200, wide: true, org: true },
+  { key: 'jobTitle', label: 'users.jobTitle', max: 200, wide: true, org: true },
+  { key: 'materialType', label: 'users.materialType', max: 120, wide: true, org: true },
+];
+
+/** Sắp theo cấp bậc chức danh: quản trị → chủ quản kho → phó chủ quản → văn thư →
+    thủ kho → tổ trưởng → còn lại. Cùng cấp thì theo xưởng, tổ, rồi mã nhân viên. */
 const sortRows = (list) => [...list].sort((a, b) => {
-  if (a.role !== b.role) return a.role === 'admin' ? -1 : 1;
+  const rank = jobRank(a.jobTitle, a.role === 'admin') - jobRank(b.jobTitle, b.role === 'admin');
+  if (rank) return rank;
+  const wh = String(a.workshop ?? '').localeCompare(String(b.workshop ?? ''), undefined, { numeric: true });
+  if (wh) return wh;
+  const team = (Number(a.teamNo) || 99) - (Number(b.teamNo) || 99);
+  if (team) return team;
   return String(a.username).localeCompare(String(b.username));
 });
 
+/** Mã dãy kệ có dạng "F3:D1" (kho:dãy). Gom theo kho, mỗi kho một hàng, chip chỉ hiện
+    phần dãy — trước đây 29 chip đều lặp chữ "F3:" nên rất rối mắt. */
+const racksByWh = (codes) => {
+  const map = new Map();
+  (codes ?? []).forEach((code) => {
+    const text = String(code).trim().toUpperCase();
+    if (!text) return;
+    const at = text.indexOf(':');
+    const wh = at > 0 ? text.slice(0, at) : '';
+    const rack = at > 0 ? text.slice(at + 1) : text;
+    if (!rack) return;
+    if (!map.has(wh)) map.set(wh, []);
+    map.get(wh).push(rack);
+  });
+  return [...map.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }))
+    .map(([wh, list]) => ({
+      wh,
+      list: [...new Set(list)].sort((x, y) => x.localeCompare(y, undefined, { numeric: true })),
+    }));
+};
+
 /** Quản lý tài khoản: chỉ vai trò admin nhìn thấy trang này. */export default function UsersPage({ user, active = true }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -29,7 +79,9 @@ const sortRows = (list) => [...list].sort((a, b) => {
   const [resetting, setResetting] = useState(null); // null | user
   const [formError, setFormError] = useState(''); // lỗi hiện ngay trong hộp thoại
   const [viewing, setViewing] = useState(null); // null | user đang xem cấu hình
-  const [viewData, setViewData] = useState(null); // { groups, racks }
+  const [viewData, setViewData] = useState(null); // { groups, racks, profile }
+  const [editProfile, setEditProfile] = useState(null); // null | bản đang sửa thông tin nhân sự
+  const [savingProfile, setSavingProfile] = useState(false);
   // Chỗ trống trên thanh tiêu đề (trước nút chuyển ngôn ngữ) cho nút "Tải lại".
   const [actionSlot, setActionSlot] = useState(null);
   useEffect(() => {
@@ -89,10 +141,43 @@ const sortRows = (list) => [...list].sort((a, b) => {
   const openConfig = (row) => {
     setViewing(row);
     setViewData(null);
+    setEditProfile(null);
     setFormError('');
     api.adminUserConfig(row.id)
       .then(setViewData)
       .catch((err) => setFormError(err.message));
+  };
+
+  const closeConfig = () => {
+    setViewing(null);
+    setEditProfile(null);
+    setFormError('');
+  };
+
+  /* Sửa thông tin nhân sự ngay trong hộp xem cấu hình — không phải mở hộp khác. */
+  const startEditProfile = () => {
+    const p = viewData?.profile ?? {};
+    setEditProfile(Object.fromEntries(PROFILE_FIELDS.map(({ key }) => [key, p[key] ?? ''])));
+    setFormError('');
+  };
+
+  const saveProfile = async () => {
+    if (!viewing || !editProfile) return;
+    setSavingProfile(true);
+    setFormError('');
+    try {
+      const result = await api.adminUpdateUser(viewing.id, editProfile);
+      const next = result?.user ?? {};
+      setRows((prev) => prev.map((item) => (item.id === viewing.id ? { ...item, ...next } : item)));
+      setViewing((prev) => ({ ...prev, ...next }));
+      setViewData((prev) => ({ ...prev, profile: { ...editProfile } }));
+      setEditProfile(null);
+      setNotice(t('users.profileSaved', { name: viewing.username }));
+    } catch (err) {
+      setFormError(err.message);
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
   const refresh = () => load();
@@ -108,6 +193,7 @@ const sortRows = (list) => [...list].sort((a, b) => {
         username: creating.employee.empNo,
         password: creating.password,
         role: creating.role,
+        ...Object.fromEntries(PROFILE_FIELDS.map(({ key }) => [key, creating[key] ?? ''])),
       });
       setCreating(null);
       setNotice(t('users.created', { name: creating.employee.empNo }));
@@ -232,7 +318,15 @@ const sortRows = (list) => [...list].sort((a, b) => {
               <tr><td colSpan={7} className="users-empty">{t('users.empty')}</td></tr>
             )}
             {rows.map((row) => (
-              <tr key={row.id ?? row.username} data-self={isSelf(row)}>
+              <tr
+                key={row.id ?? row.username}
+                data-self={isSelf(row)}
+                data-tone={jobTone(row.jobTitle, row.role === 'admin')}
+                /* Bấm vào bất kỳ đâu trong dòng cũng mở được thông tin — trước đây
+                   phải nhắm đúng ô "Cấu hình" nên rất bất tiện. */
+                onClick={() => { if (row.id !== null) openConfig(row); }}
+                title={t('users.cfgTitle', { name: row.username })}
+              >
                 <td>
                   <span className="users-name">
                     {row.role === 'admin' ? <ShieldCheck size={13} /> : <UserRound size={13} />}
@@ -240,8 +334,35 @@ const sortRows = (list) => [...list].sort((a, b) => {
                     {isSelf(row) && <em>{t('users.self')}</em>}
                   </span>
                 </td>
-                <td className="users-dim">{row.displayName || '—'}</td>
-                <td>
+                <td className="users-dim">
+                  <span className="users-person">
+                    <b>{row.displayName || '—'}</b>
+                    {/* Nhãn chức danh + xưởng + tổ: đọc được ngay trên bảng, không phải mở hộp. */}
+                    <span className="users-tags">
+                      {row.jobTitle && (
+                        <span className="users-job" data-tone={jobTone(row.jobTitle)}>
+                          {orgLabel(row.jobTitle, lang)}
+                        </span>
+                      )}
+                      {row.workshop && (
+                        <span className="users-tag" title={t('users.workshop')}>
+                          {t('users.workshop')} <b>{row.workshop}</b>
+                        </span>
+                      )}
+                      {row.teamNo && (
+                        <span className="users-tag is-team" title={t('users.team')}>
+                          {t('users.team')} <b>{row.teamNo}</b>
+                        </span>
+                      )}
+                    </span>
+                    {(row.dept || row.materialType) && (
+                      <span className="users-person-sub" title={orgLabels([row.dept, row.materialType], lang)}>
+                        {orgLabels([row.dept, row.materialType], lang)}
+                      </span>
+                    )}
+                  </span>
+                </td>
+                <td onClick={(event) => event.stopPropagation()}>
                   <Select
                     value={row.role}
                     variant="row"
@@ -259,9 +380,17 @@ const sortRows = (list) => [...list].sort((a, b) => {
                     {row.status === 'active' ? t('users.statusActive') : t('users.statusBlocked')}
                   </span>
                 </td>
-                <td className="users-dim">
+                <td className="users-dim" onClick={(event) => event.stopPropagation()}>
                   {row.role === 'admin' ? (
-                    <span className="users-config-none">{t('users.cfgAll')}</span>
+                    <button
+                      type="button"
+                      className="users-config-all"
+                      onClick={() => openConfig(row)}
+                      disabled={row.id === null}
+                      title={t('users.cfgTitle', { name: row.username })}
+                    >
+                      <ShieldCheck size={11} />{t('users.cfgAll')}
+                    </button>
                   ) : row.groupCount || row.rackCount ? (
                     <button
                       type="button"
@@ -269,15 +398,34 @@ const sortRows = (list) => [...list].sort((a, b) => {
                       onClick={() => openConfig(row)}
                       disabled={row.id === null}
                       title={t('users.cfgTitle', { name: row.username })}
+                      aria-label={t('users.config', { g: row.groupCount ?? 0, r: row.rackCount ?? 0 })}
                     >
-                      {t('users.config', { g: row.groupCount ?? 0, r: row.rackCount ?? 0 })}
+                      <span className="ucfg-stat">
+                        <Tags size={11} aria-hidden="true" />
+                        <b>{row.groupCount ?? 0}</b>
+                        <i>{t('users.cfgGroupsShort')}</i>
+                      </span>
+                      <span className="ucfg-stat is-rack">
+                        <Boxes size={11} aria-hidden="true" />
+                        <b>{row.rackCount ?? 0}</b>
+                        <i>{t('users.cfgRacksShort')}</i>
+                      </span>
                     </button>
                   ) : (
-                    <span className="users-config-none">{t('users.cfgNone')}</span>
+                    /* Chưa gán nhóm/dãy nào vẫn phải mở được hộp để xem và sửa thông tin nhân sự. */
+                    <button
+                      type="button"
+                      className="users-config-none"
+                      onClick={() => openConfig(row)}
+                      disabled={row.id === null}
+                      title={t('users.cfgTitle', { name: row.username })}
+                    >
+                      {t('users.cfgNone')}
+                    </button>
                   )}
                 </td>
                 <td className="users-dim" data-label={t('users.colLast')}>{row.lastLoginAt ? formatDateTime(row.lastLoginAt) : t('users.never')}</td>
-                <td className="is-mid">
+                <td className="is-mid" onClick={(event) => event.stopPropagation()}>
                   <span className="users-actions">
                     <button
                       type="button"
@@ -373,6 +521,29 @@ const sortRows = (list) => [...list].sort((a, b) => {
                 </div>
               </label>
 
+              <div className="upf-block">
+                <div className="upf-head">
+                  <b>{t('users.profile')}</b>
+                  <span>{t('users.profileHint')}</span>
+                </div>
+                <div className="upf-grid">
+                  {PROFILE_FIELDS.map(({ key, label, max, wide }) => (
+                    <label className="field" key={key} data-wide={wide ? 'true' : undefined}>
+                      <span>{t(label)}</span>
+                      <div className="field-input">
+                        <input
+                          type="text"
+                          value={creating[key] ?? ''}
+                          maxLength={max}
+                          autoComplete="off"
+                          onChange={(event) => setCreating((form) => ({ ...form, [key]: event.target.value }))}
+                        />
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
               <p className="field-hint">{t('users.createHint')}</p>
               {formError && <div className="group-error">{formError}</div>}
             </div>
@@ -442,7 +613,7 @@ const sortRows = (list) => [...list].sort((a, b) => {
       )}
       {viewing && (
         <div className="po-modal-root" role="presentation">
-          <div className="po-modal-backdrop" onClick={() => setViewing(null)} />
+          <div className="po-modal-backdrop" onClick={closeConfig} />
           <div className="cfg-modal" role="dialog" aria-modal="true">
             <header className="cfg-head">
               <span className="cfg-avatar" data-admin={viewing.role === 'admin'}>
@@ -455,7 +626,7 @@ const sortRows = (list) => [...list].sort((a, b) => {
               <span className="cfg-role" data-admin={viewing.role === 'admin'}>
                 {viewing.role === 'admin' ? t('users.roleAdmin') : t('users.roleUser')}
               </span>
-              <button type="button" className="btn-icon cfg-x" onClick={() => setViewing(null)} aria-label={t('groups.close')}>
+              <button type="button" className="btn-icon cfg-x" onClick={closeConfig} aria-label={t('groups.close')}>
                 <X size={15} />
               </button>
             </header>
@@ -466,6 +637,67 @@ const sortRows = (list) => [...list].sort((a, b) => {
 
               {viewData && (
                 <>
+                  <section className="cfg-panel is-profile">
+                    <header>
+                      <span className="cfg-panel-icon is-profile"><UserRound size={13} /></span>
+                      <b>{t('users.profile')}</b>
+                      {!editProfile && (
+                        <button type="button" className="cfg-mini-btn" onClick={startEditProfile}>
+                          {t('users.profileEdit')}
+                        </button>
+                      )}
+                    </header>
+
+                    {editProfile ? (
+                      <>
+                        <div className="upf-grid">
+                          {PROFILE_FIELDS.map(({ key, label, max, wide }) => (
+                            <label className="field" key={key} data-wide={wide ? 'true' : undefined}>
+                              <span>{t(label)}</span>
+                              <div className="field-input">
+                                <input
+                                  type="text"
+                                  value={editProfile[key] ?? ''}
+                                  maxLength={max}
+                                  autoComplete="off"
+                                  onChange={(event) => setEditProfile((prev) => ({ ...prev, [key]: event.target.value }))}
+                                />
+                              </div>
+                            </label>
+                          ))}
+                        </div>
+                        <div className="upf-foot">
+                          <button type="button" className="btn btn-ghost" onClick={() => { setEditProfile(null); setFormError(''); }}>
+                            {t('groups.cancel')}
+                          </button>
+                          <button type="button" className="btn btn-primary" onClick={saveProfile} disabled={savingProfile}>
+                            {t('users.profileSave')}
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      PROFILE_FIELDS.some(({ key }) => viewData.profile?.[key])
+                        ? (
+                          <dl className="upf-list">
+                            {PROFILE_FIELDS.filter(({ key }) => viewData.profile?.[key]).map(({ key, label, org }) => (
+                              <div className="upf-row" key={key}>
+                                <dt>{t(label)}</dt>
+                                <dd>{org ? orgLabel(viewData.profile[key], lang) : viewData.profile[key]}</dd>
+                              </div>
+                            ))}
+                          </dl>
+                        )
+                        : <div className="cfg-none">{t('users.profileNone')}</div>
+                    )}
+                  </section>
+
+                  {viewing.role === 'admin' ? (
+                    <div className="cfg-allnote">
+                      <ShieldCheck size={13} />
+                      <span>{t('users.cfgAllHint')}</span>
+                    </div>
+                  ) : (
+                    <>
                   <section className="cfg-panel">
                     <header>
                       <span className="cfg-panel-icon is-group"><Tags size={13} /></span>
@@ -484,15 +716,29 @@ const sortRows = (list) => [...list].sort((a, b) => {
                       <em>{viewData.racks.length}</em>
                     </header>
                     {viewData.racks.length
-                      ? <div className="cfg-chips">{viewData.racks.map((code) => <span key={code} className="cfg-chip is-rack">{code}</span>)}</div>
+                      ? (
+                        <div className="cfg-areas">
+                          {racksByWh(viewData.racks).map(({ wh, list }) => (
+                            <div className="cfg-area" key={wh || 'na'}>
+                              <span className="cfg-area-tag" title={wh ? t('users.cfgWh', { a: wh }) : ''}>{wh || '—'}</span>
+                              <div className="cfg-chips">
+                                {list.map((code) => <span key={code} className="cfg-chip is-rack">{code}</span>)}
+                              </div>
+                              <em className="cfg-area-n">{list.length}</em>
+                            </div>
+                          ))}
+                        </div>
+                      )
                       : <div className="cfg-none">{t('users.cfgNone')}</div>}
                   </section>
+                    </>
+                  )}
                 </>
               )}
             </div>
 
             <footer className="cfg-foot">
-              <button type="button" className="btn btn-ghost cfg-close" onClick={() => setViewing(null)}>
+              <button type="button" className="btn btn-ghost cfg-close" onClick={closeConfig}>
                 {t('users.cfgClose')}
               </button>
             </footer>

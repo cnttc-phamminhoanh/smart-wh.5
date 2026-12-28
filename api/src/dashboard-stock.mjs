@@ -1,5 +1,6 @@
 import { biQuery } from './db.mjs';
 import { STOCK_ALL_LOTS_SQL, STOCK_DETAIL_SQL } from './sql-text.mjs';
+import { readCache, writeCache } from './cache-disk.mjs';
 
 /**
  * Bảng "Chi tiết tồn kho" + biểu đồ "Giá trị tồn kho theo năm" lấy thẳng từ ERP (bi_stock).
@@ -14,8 +15,24 @@ import { STOCK_ALL_LOTS_SQL, STOCK_DETAIL_SQL } from './sql-text.mjs';
  */
 const TTL = 10 * 60 * 1000;
 const FAIL_TTL = 60 * 1000;
+const DISK_KEY = 'dashboard-stock';
 
 let cache = { at: 0, rows: null, chart: null, totals: null, months: [], running: null, failAt: 0, error: null };
+
+/* Máy chủ chạy lại: dùng ngay bản đã lưu lần trước, khỏi chờ ERP 10–20 giây. */
+{
+  const saved = readCache(DISK_KEY);
+  if (saved?.payload?.rows?.length) {
+    cache = {
+      ...cache,
+      at: saved.at,
+      rows: saved.payload.rows,
+      chart: saved.payload.chart ?? null,
+      totals: saved.payload.totals ?? null,
+      months: saved.payload.months ?? [],
+    };
+  }
+}
 
 const pad = (value) => String(value).padStart(2, '0');
 
@@ -171,16 +188,20 @@ export const refreshStock = () => {
   }
   cache.running = fetchRows()
     .then((rows) => {
+      const chart = chartFromRows(rows);
+      const totals = totalsFromRows(rows);
+      const months = monthsFromRows(rows);
       cache = {
         at: Date.now(),
         rows,
-        chart: chartFromRows(rows),
-        totals: totalsFromRows(rows),
-        months: monthsFromRows(rows),
+        chart,
+        totals,
+        months,
         running: null,
         failAt: 0,
         error: null,
       };
+      writeCache(DISK_KEY, { rows, chart, totals, months });
       return rows;
     })
     .catch((error) => {

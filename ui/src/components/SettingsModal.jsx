@@ -265,8 +265,20 @@ export default function SettingsModal({
                 value={text}
                 placeholder={t('groups.searchPh')}
                 aria-label={t('groups.searchPh')}
+                autoComplete="off"
                 onChange={(event) => setText(event.target.value)}
               />
+              {text && (
+                <button
+                  type="button"
+                  className="search-x"
+                  onClick={() => setText('')}
+                  aria-label={t('filter.clearInput')}
+                  title={t('filter.clearInput')}
+                >
+                  <X size={11} />
+                </button>
+              )}
             </div>
 
             <div className="group-list">
@@ -295,7 +307,6 @@ export default function SettingsModal({
         {!isGroups && (
           <div className="rack-scroll">
             <div className="rack-whs" role="group" aria-label={t('wh.whPick')}>
-              <span>{t('wh.whPick')}</span>
               <div className="pk-whs">
                 {WAREHOUSES.map((code) => (
                   <button
@@ -312,7 +323,6 @@ export default function SettingsModal({
               </div>
             </div>
             {!f3 && !error && <div className="group-empty">{t('wh.loading')}</div>}
-            {taken.size > 0 && <div className="rack-note">{t('racks.takenHint')}</div>}
             {rackGroups.map((group) => {
               const pickable = group.list
                 .map((rack) => rack.code)

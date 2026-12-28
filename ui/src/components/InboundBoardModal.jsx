@@ -1,20 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Boxes, ChevronLeft, ChevronRight, Loader2, RefreshCw, Search, ShieldAlert, X } from 'lucide-react';
+import { ArrowRight, Boxes, ChevronLeft, ChevronRight, Loader2, RefreshCw, Search, ShieldAlert, Sparkles, X } from 'lucide-react';
 
 import { api } from '../api.js';
 import { formatDate, formatNumber } from '../lib/format.js';
 import { useI18n } from '../lib/i18n.jsx';
+import useAutoRefresh from '../lib/useAutoRefresh.js';
 
 /** Số dòng mỗi trang — đủ để nhìn một màn hình, không phải cuộn quá lâu. */
 const PAGE_SIZE = 30;
 
-/** Bốn bước của luồng nhập kho, đúng thứ tự hàng đi từ xưởng tới kho. */
+/** Bốn bước của luồng nhập kho, đúng thứ tự hàng đi từ xưởng tới kho.
+    Bước 1 và 4 chỉ nêu tên bước — không kèm dòng phụ và số phiếu cho khỏi rối. */
 const STEPS = [
-  { key: 'xuong', no: 1, title: 'nb.step.xuong', sub: 'nb.step.xuongSub' },
+  { key: 'xuong', no: 1, title: 'nb.step.xuong', sub: '', bare: true },
   { key: 'qc', no: 2, title: 'nb.step.qc', sub: 'nb.step.qcSub' },
   { key: 'kho', no: 3, title: 'nb.step.kho', sub: 'nb.step.khoSub' },
-  { key: 'request', no: 4, title: 'nb.step.inbound', sub: 'nb.step.inboundSub' },
+  { key: 'request', no: 4, title: 'nb.step.inbound', sub: '', bare: true },
 ];
+
+/* Mỗi tab ứng với bước đang xem: CA/IQC là bước 2, Kho là bước 3. */
+const STEP_OF_TAB = { iqc: 1, kho: 2 };
+
+/* Giữ lại kết quả đọc trong 60 giây: đóng hộp rồi mở lại thấy ngay, không phải
+   chờ truy vấn ERP chạy lại từ đầu. Nút "Làm mới" vẫn đọc mới hoàn toàn. */
+const BOARD_TTL = 60000;
+let boardCache = null;
+let boardAt = 0;
 
 /**
  * Hộp "Luồng nhập kho": bấm nhóm chip kho trên thẻ "Kệ hàng trống" để mở.
@@ -35,20 +46,34 @@ export default function InboundBoardModal({ onClose }) {
   const [tab, setTab] = useState('iqc');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
+  const [moved, setMoved] = useState([]);
+  const [movedSeen, setMovedSeen] = useState(false);
   const alive = useRef(true);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (force = false, silent = false) => {
+    /* Còn bản đọc gần đây thì dùng luôn, khỏi nháy khung chờ mỗi lần mở hộp.
+       Làm mới ngầm (silent) thì luôn hỏi lại, nhưng không hiện khung chờ. */
+    if (!force && !silent && boardCache && Date.now() - boardAt < BOARD_TTL) {
+      setData(boardCache);
+      setMoved(boardCache?.kho?.moved ?? []);
+      setLoading(false);
+      setError('');
+      return;
+    }
+    if (!silent) setLoading(true);
     setError('');
     try {
       const result = await api.inboundBoard();
       if (!alive.current) return;
+      boardCache = result;
+      boardAt = Date.now();
       setData(result);
+      setMoved(result?.kho?.moved ?? []);
     } catch (err) {
       if (!alive.current) return;
-      setError(err?.message || t('nb.error'));
+      if (!silent) setError(err?.message || t('nb.error'));
     } finally {
-      if (alive.current) setLoading(false);
+      if (alive.current && !silent) setLoading(false);
     }
   }, [t]);
 
@@ -58,6 +83,10 @@ export default function InboundBoardModal({ onClose }) {
     return () => { alive.current = false; };
   }, [load]);
 
+  /* Tự hỏi lại mỗi phút: đang ngồi trong hộp mà phiếu được duyệt xong ở QA/QC
+     thì thấy ngay, không phải bấm "Tải lại". */
+  useAutoRefresh(() => load(true, true), { intervalMs: 60000, enabled: !error });
+
   useEffect(() => {
     const onKey = (event) => { if (event.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
@@ -66,6 +95,8 @@ export default function InboundBoardModal({ onClose }) {
 
   const table = data?.[tab] ?? null;
   const steps = data?.steps ?? {};
+  const activeStep = STEP_OF_TAB[tab] ?? 1;
+  const movedSet = useMemo(() => new Set(moved), [moved]);
 
   /* Lọc theo ô tìm kiếm ngay trên máy: danh sách mỗi lần chỉ vài trăm dòng. */
   const rows = useMemo(() => {
@@ -111,7 +142,7 @@ export default function InboundBoardModal({ onClose }) {
             <button
               type="button"
               className="nb-btn nb-refresh"
-              onClick={load}
+              onClick={() => load(true)}
               disabled={loading}
               title={t('nb.refresh')}
               aria-label={t('nb.refresh')}
@@ -131,20 +162,38 @@ export default function InboundBoardModal({ onClose }) {
           </div>
         </div>
 
-        {/* Dải 4 bước: số bước ở vòng tròn, tên bước, việc đang xảy ra và số phiếu. */}
-        <div className="nb-steps" data-loading={loading ? 'true' : undefined}>
-          {STEPS.map((step, index) => (
-            <div
-              key={step.key}
-              className="nb-step"
-              data-state={index < 2 ? 'done' : (index === 2 ? 'now' : 'next')}
-            >
-              <span className="nb-dot">{step.no}</span>
-              <strong className="nb-step-title">{t(step.title)}</strong>
-              <em className="nb-step-sub">{t(step.sub)}</em>
-              <b className="nb-step-count">{stepCount(step.key)}</b>
-            </div>
-          ))}
+        {/* Dải 4 bước: bước đang xem đổi theo tab bên dưới, có hiệu ứng khi chuyển. */}
+        <div
+          className="nb-steps"
+          data-loading={loading ? 'true' : undefined}
+          data-active={activeStep}
+          style={{
+            '--nb-progress': (activeStep / (STEPS.length - 1)).toFixed(3),
+            '--nb-pos': (0.125 + (activeStep / (STEPS.length - 1)) * 0.75).toFixed(4),
+          }}
+        >
+          {/* Điểm sáng chạy dọc vạch tới bước đang xem — một lần mỗi lần đổi tab,
+              không nhấp nháy lặp lại. Vị trí do CSS tính theo --nb-pos. */}
+          <span className="nb-spark" aria-hidden="true" />
+          {STEPS.map((step, index) => {
+            const state = index < activeStep ? 'done' : (index === activeStep ? 'now' : 'next');
+            return (
+              <div
+                key={step.key}
+                className="nb-step"
+                data-bare={step.bare ? 'true' : undefined}
+                data-state={state}
+                style={{ '--nb-i': index }}
+              >
+                {/* `key` đổi theo trạng thái để animation chạy lại đúng lúc bước đổi —
+                    không có key thì React giữ nguyên phần tử và hiệu ứng chỉ chạy lần đầu. */}
+                <span className="nb-dot" key={state}>{step.no}</span>
+                <strong className="nb-step-title">{t(step.title)}</strong>
+                {!step.bare && <em className="nb-step-sub">{t(step.sub)}</em>}
+                {!step.bare && <b className="nb-step-count" key={`c-${state}`}>{stepCount(step.key)}</b>}
+              </div>
+            );
+          })}
         </div>
 
         <div className="nb-bar">
@@ -164,6 +213,9 @@ export default function InboundBoardModal({ onClose }) {
               >
                 {t(item.label)}
                 <i>{item.data?.ok ? t('nb.step.unit', { n: formatNumber(item.data.sheets) }) : '—'}</i>
+                {item.key === 'kho' && moved.length > 0 && (
+                  <span className="nb-tab-new" title={t('nb.moved.title', { n: moved.length })}>{moved.length}</span>
+                )}
               </button>
             ))}
           </div>
@@ -185,6 +237,26 @@ export default function InboundBoardModal({ onClose }) {
 
         <div className="nb-body">
           {error && <div className="nb-warn" data-tone="error"><ShieldAlert size={16} /> {error}</div>}
+
+          {/* Phiếu vừa được QA/QC duyệt xong và chuyển sang Kho — báo ngay trên đầu hộp,
+              bấm "Xem" là nhảy sang tab Kho và tô sáng đúng những phiếu đó. */}
+          {!error && !warn && moved.length > 0 && (
+            <div className="nb-moved" data-seen={movedSeen ? 'true' : undefined}>
+              <span className="nb-moved-ic" aria-hidden="true"><Sparkles size={14} /></span>
+              <div className="nb-moved-txt">
+                <strong>{t('nb.moved.title', { n: moved.length })}</strong>
+                <span>{t('nb.moved.hint')}</span>
+              </div>
+              <button
+                type="button"
+                className="nb-moved-go"
+                onClick={() => { setTab('kho'); setMovedSeen(true); }}
+              >
+                {t('nb.moved.view')}
+                <ArrowRight size={12} />
+              </button>
+            </div>
+          )}
 
           {!error && warn && (
             <div className="nb-warn" data-tone="perm">
@@ -212,7 +284,10 @@ export default function InboundBoardModal({ onClose }) {
                 </div>
               ) : (
                 <>
-                  {/* Máy tính / iPad ngang: bảng đầy đủ các cột */}
+                  {/* Máy tính / iPad ngang: bảng đầy đủ các cột.
+                      Khung ngoài giữ viền + bo góc, bên trong mới cuộn — nếu để chính
+                      phần tử cuộn có viền thì thanh cuộn vẽ đè lên đường viền. */}
+                  <div className="nb-frame">
                   <div className="nb-scroll">
                     <table className="nb-table">
                       {/* Bề rộng cột cố định: đổi trang hay đổi tab thì cột không nhảy,
@@ -242,29 +317,34 @@ export default function InboundBoardModal({ onClose }) {
                         </tr>
                       </thead>
                       <tbody>
-                        {slice.map((row, index) => (
-                          <tr key={`${row.sheetNo}-${row.matNo}-${index}`}>
-                            <td className="nb-mono" title={row.sheetNo}>{row.sheetNo}</td>
-                            <td className="nb-th-stt">{(current - 1) * PAGE_SIZE + index + 1}</td>
-                            <td className="nb-mono nb-th-mo" title={row.moNo || ''}>{row.moNo || '–'}</td>
-                            <td>
-                              <b className="nb-mat">{row.matNo || '–'}</b>
-                              <span className="nb-mat-name" title={row.matName || ''}>{row.matName || '–'}</span>
-                            </td>
-                            <td className="nb-num">
-                              <b>{formatNumber(row.qty)}</b>
-                              {row.returnQty > 0 && (
-                                <span className="nb-back">{t('nb.backQty', { n: formatNumber(row.returnQty) })}</span>
-                              )}
-                            </td>
-                            <td className="nb-th-unit">{row.unit || '–'}</td>
-                            <td>
-                              <span className="nb-pill" data-qc={row.qc}>{statusText(row)}</span>
-                            </td>
-                            <td className="nb-mono nb-th-lot" title={row.lot || ''}>{row.lot || '–'}</td>
-                            <td className="nb-num nb-date nb-th-date">{formatDate(row.date)}</td>
-                          </tr>
-                        ))}
+                        {slice.map((row, index) => {
+                          const isNew = tab === 'kho' && movedSet.has(row.sheetNo);
+                          return (
+                            <tr key={`${row.sheetNo}-${row.matNo}-${index}`} data-new={isNew ? 'true' : undefined}>
+                              <td className="nb-mono" title={row.sheetNo}>
+                                {row.sheetNo}
+                                {isNew && <span className="nb-new">{t('nb.moved.chip')}</span>}
+                              </td>                              <td className="nb-th-stt">{(current - 1) * PAGE_SIZE + index + 1}</td>
+                              <td className="nb-mono nb-th-mo" title={row.moNo || ''}>{row.moNo || '–'}</td>
+                              <td>
+                                <b className="nb-mat">{row.matNo || '–'}</b>
+                                <span className="nb-mat-name" title={row.matName || ''}>{row.matName || '–'}</span>
+                              </td>
+                              <td className="nb-num">
+                                <b>{formatNumber(row.qty)}</b>
+                                {row.returnQty > 0 && (
+                                  <span className="nb-back">{t('nb.backQty', { n: formatNumber(row.returnQty) })}</span>
+                                )}
+                              </td>
+                              <td className="nb-th-unit">{row.unit || '–'}</td>
+                              <td>
+                                <span className="nb-pill" data-qc={row.qc}>{statusText(row)}</span>
+                              </td>
+                              <td className="nb-mono nb-th-lot" title={row.lot || ''}>{row.lot || '–'}</td>
+                              <td className="nb-num nb-date nb-th-date">{formatDate(row.date)}</td>
+                            </tr>
+                          );
+                        })}
                         {!slice.length && (
                           <tr>
                             <td colSpan={9} className="nb-empty">{t('nb.empty')}</td>
@@ -272,6 +352,7 @@ export default function InboundBoardModal({ onClose }) {
                         )}
                       </tbody>
                     </table>
+                  </div>
                   </div>
 
                   {/* Điện thoại / iPad dọc: mỗi phiếu là một thẻ, không bị cắt cột */}
@@ -281,6 +362,7 @@ export default function InboundBoardModal({ onClose }) {
                         key={`c-${row.sheetNo}-${row.matNo}-${index}`}
                         className="nb-card"
                         data-qc={row.qc}
+                        data-new={tab === 'kho' && movedSet.has(row.sheetNo) ? 'true' : undefined}
                       >
                         <div className="nb-card-top">
                           <b className="nb-card-sheet">{row.sheetNo}</b>

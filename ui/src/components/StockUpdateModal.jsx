@@ -30,7 +30,7 @@ import {
 
 import { api } from '../api.js';
 import { formatDate, formatNumber, formatUsd } from '../lib/format.js';
-import { useI18n } from '../lib/i18n.jsx';
+import { useI18n, whLabel as whNameOf } from '../lib/i18n.jsx';
 import { useGuest } from '../lib/guest.jsx';
 import { whLabel } from '../lib/warehouse.js';
 import {
@@ -59,7 +59,7 @@ const sameAsDoc = (row) => {
 };
 
 export default function StockUpdateModal({ onClose, onConfigureRacks, initialNotifTab = '' }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const guest = useGuest();
   const [term, setTerm] = useState('');
   const [query, setQuery] = useState('');
@@ -649,7 +649,7 @@ export default function StockUpdateModal({ onClose, onConfigureRacks, initialNot
                             {whPairs(card.row).map(({ code, name }, whIndex) => (
                               <span className="stk-wh" data-wh={code} key={`${code}-${whIndex}`}>
                                 <b>{code}</b>
-                                {name ? <i className="stk-wh-name">{name}</i> : null}
+                                {name ? <i className="stk-wh-name">{whNameOf(t, code, name, lang)}</i> : null}
                               </span>
                             ))}
                           </span>

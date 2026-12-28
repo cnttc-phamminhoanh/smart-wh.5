@@ -161,6 +161,35 @@ const countTodayRequests = async () => {
 };
 
 /**
+ * Nhớ những phiếu đã từng nằm trong danh sách "Kho" để biết phiếu nào VỪA chuyển
+ * từ QA/QC sang. Lần đọc đầu tiên chỉ ghi mốc (không báo), vì khi đó chưa có gì
+ * để so. Mốc giữ 15 phút để nhiều người mở cùng lúc đều thấy thông báo giống nhau,
+ * và tự dọn phiếu đã rời khỏi danh sách sau 30 phút.
+ */
+const khoSeen = new Map();
+let khoBaseline = false;
+const FRESH_MS = 15 * 60 * 1000;
+const KEEP_MS = 30 * 60 * 1000;
+
+const markKhoMoves = (rows) => {
+  const now = Date.now();
+  const current = new Set(rows.map((row) => row.sheetNo).filter(Boolean));
+  if (!khoBaseline) {
+    current.forEach((sheet) => khoSeen.set(sheet, 0));
+    khoBaseline = true;
+  } else {
+    current.forEach((sheet) => { if (!khoSeen.has(sheet)) khoSeen.set(sheet, now); });
+  }
+  for (const [sheet, at] of khoSeen) {
+    if (!current.has(sheet) && now - at > KEEP_MS) khoSeen.delete(sheet);
+  }
+  return [...current].filter((sheet) => {
+    const at = khoSeen.get(sheet) ?? 0;
+    return at > 0 && now - at < FRESH_MS;
+  });
+};
+
+/**
  * Toàn bộ số liệu cho hộp "Luồng nhập kho": 2 bảng phiếu + 4 con số ở dải bước.
  * Luôn trả về đủ khoá, bảng nào lỗi thì khoá `ok` = false kèm lý do.
  */
@@ -181,6 +210,9 @@ export const loadInboundBoard = async () => {
     countPendingIssue(),
     countTodayRequests(),
   ]);
+
+  /* Phiếu vừa rời QA/QC sang Kho: giao diện dùng danh sách này để báo và tô sáng. */
+  kho.moved = kho.ok ? markKhoMoves(kho.rows) : [];
 
   return {
     at: new Date().toISOString(),

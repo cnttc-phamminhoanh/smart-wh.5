@@ -107,9 +107,22 @@ export default function RequestInboundModal({ items = [], onClose, onSent }) {
               <input
                 type="search"
                 value={term}
+                autoComplete="off"
+                aria-label={t('inbound.search')}
                 onChange={(event) => setTerm(event.target.value)}
                 placeholder={t('inbound.search')}
               />
+              {term && (
+                <button
+                  type="button"
+                  className="search-x"
+                  onClick={() => setTerm('')}
+                  aria-label={t('filter.clearInput')}
+                  title={t('filter.clearInput')}
+                >
+                  <X size={11} />
+                </button>
+              )}
             </label>
             <em className="pk-inbound-hint">{t('inbound.toHint')}</em>
             <div className="pk-people">

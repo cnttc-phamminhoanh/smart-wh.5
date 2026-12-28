@@ -12,4 +12,6 @@ api/sql/
 deploy/DEPLOY.md
 deploy/nginx-smart-wh.conf
 tools/qa/
+api/data/cache/
 st code T8.xlsx
+Danh sách kho.xlsx

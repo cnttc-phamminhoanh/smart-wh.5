@@ -88,7 +88,6 @@ function renderCell(column, row, t, place) {
           </span>
           {row.temp_nos?.length > 0 && (
             <span className="po-temp" title={`${t('po.tempLabel')}: ${row.temp_nos.join(' · ')}`}>
-              <i>{t('po.tempTag')}</i>
               <span className="po-temp-no">{row.temp_nos[0]}</span>
               {row.temp_nos.length > 1 && <b className="po-more">+{row.temp_nos.length - 1}</b>}
             </span>

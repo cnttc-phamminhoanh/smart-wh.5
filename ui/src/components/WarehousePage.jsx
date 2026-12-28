@@ -266,13 +266,15 @@ const SlotDrawer = memo(function SlotDrawer({
             >
               <div className="whd-item-top">
                 <span className="whd-po">{entry.po_no}</span>
+                {entry.po_id != null && <span className="whd-id">ID {entry.po_id}</span>}
+                {/* Số lô nằm ngay trên dòng đầu, theo thứ tự: số PO → ID → lô → kho. */}
+                {entry.lot && <span className="whd-lot" title={t('wh.lotHint')}>{entry.lot}</span>}
                 {/* Kho ERP của dòng hàng (101/122/154/306) — mỗi PO có thể nằm kho khác nhau. */}
                 {entry.st_no && (
                   <span className="whd-wh" title={t('wh.stNoHint')}>
                     {t('wh.kWh')} {whLabel(entry.st_no, t)}
                   </span>
                 )}
-                {entry.po_id != null && <span className="whd-id">ID {entry.po_id}</span>}
                 {entry.on && (
                   <span className="whd-date" data-future={entry.on > today}>{formatDate(entry.on)}</span>
                 )}
@@ -358,9 +360,9 @@ const SlotDrawer = memo(function SlotDrawer({
                 )}
               </div>
 
-              {/* Hàng 2: quy cách đóng gói + màu + ghi chú + số lô — tách khỏi số lượng cho dễ đọc */}
+              {/* Hàng 2: quy cách đóng gói + màu + ghi chú (số lô đã nằm ở dòng đầu) */}
               {(entry.rolls != null || entry.boxes != null || colorLabel(entry.color, t)
-                || entry.note || entry.lot) && (
+                || entry.note) && (
                 <div className="whd-chips is-meta">
                   {entry.rolls != null && (
                     <span className="whd-chip is-note">{t('wh.unitRollShort')} {formatNumber(entry.rolls)}</span>
@@ -377,7 +379,6 @@ const SlotDrawer = memo(function SlotDrawer({
                     </span>
                   )}
                   {entry.note && <span className="whd-chip is-note is-long">{entry.note}</span>}
-                  {entry.lot && <span className="whd-chip is-note">lô {entry.lot}</span>}
                 </div>
               )}
             </div>
@@ -494,13 +495,23 @@ const PeekSlot = memo(function PeekSlot({
   }, [wh, busy, reload, onBack, onChanged]);
 
   if (items === null) {
+    /* Khung chờ phải cùng khuôn với khung thật: trước đây chỉ hiện một thanh tiêu đề
+       rồi phình ra khi tải xong, nên mỗi lần bấm ô liên quan là một cú giật. */
     return (
-      <aside className="whd wh-drawer" role="dialog" aria-modal="true" aria-label={loc}>
+      <aside className="whd wh-drawer is-loading" role="dialog" aria-modal="true" aria-label={loc}>
         <header className="whd-head">
           <div className="whd-head-main">
-            <div className="whd-name-row"><code className="whd-code">{loc}</code></div>
+            <div className="whd-name-row">
+              <code className="whd-code">{loc}</code>
+              <span className="whd-tag">…</span>
+            </div>
           </div>
         </header>
+        <div className="whd-body">
+          <div className="whd-skeleton" aria-hidden="true">
+            <i /><i /><i />
+          </div>
+        </div>
       </aside>
     );
   }

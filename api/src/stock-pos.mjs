@@ -1,6 +1,7 @@
 import { biQuery, query as erpQuery } from './db.mjs';
 import { placedCellIndex } from './warehouse.mjs';
 import { STOCK_POS_SQL } from './sql-stock-pos.mjs';
+import { readCache, writeCache } from './cache-disk.mjs';
 
 /**
  * Dữ liệu cho bảng "Cập nhật vị trí tồn kho".
@@ -11,11 +12,22 @@ import { STOCK_POS_SQL } from './sql-stock-pos.mjs';
  *   người dùng gõ tìm hay chuyển trang.
  * - Giữ kết quả 10 phút; hết hạn thì trả bản đang có ngay và làm mới ngầm phía sau.
  * - Máy chủ vừa bật thì nạp trước (warmPositions) để lần mở đầu tiên có số.
+ * - Bản tính xong còn được ghi xuống ổ đĩa: máy chủ chạy lại là đọc ra dùng ngay,
+ *   người mở bảng đầu tiên không phải chờ trọn 20–30 giây truy vấn ERP.
  */
 const TTL = 10 * 60 * 1000;
 const FAIL_TTL = 60 * 1000;
+const DISK_KEY = 'stock-positions';
 
 let cache = { at: 0, rows: null, totals: null, running: null, failAt: 0, error: null };
+
+/* Vừa nạp máy chủ: lấy bản đã lưu lần chạy trước làm số sẵn dùng. */
+{
+  const saved = readCache(DISK_KEY);
+  if (saved?.payload?.rows?.length) {
+    cache = { ...cache, at: saved.at, rows: saved.payload.rows, totals: saved.payload.totals ?? null };
+  }
+}
 
 const pad = (value) => String(value).padStart(2, '0');
 
@@ -112,6 +124,7 @@ export const refreshPositions = () => {
   cache.running = fetchRows()
     .then(({ rows, totals }) => {
       cache = { at: Date.now(), rows, totals, running: null, failAt: 0, error: null };
+      writeCache(DISK_KEY, { rows, totals });
       return rows;
     })
     .catch((error) => {

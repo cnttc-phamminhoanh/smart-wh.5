@@ -64,6 +64,52 @@ const toQuery = (params) => {
   return text ? `?${text}` : '';
 };
 
+/* Bản đọc sơ đồ kho dùng chung trong thời gian ngắn. Mỗi lần bấm một ô kệ mà phải
+   tải lại cả kho thì khung chi tiết nháy và giật; giữ lại 8 giây là đủ mượt mà
+   dữ liệu vẫn mới. Mọi thao tác ghi (xếp / bỏ / dời / kéo % đầy) đều xoá bản này. */
+const WH_TTL = 8000;
+const whCache = new Map();
+const whBusy = new Map();
+
+const readWarehouse = (wh = 'F3', signal) => {
+  const key = String(wh || 'F3').toUpperCase();
+  const hit = whCache.get(key);
+  if (hit && Date.now() - hit.at < WH_TTL) return Promise.resolve(hit.data);
+  /* Có signal (bộ tự làm mới) thì đi thẳng, tránh một lượt hủy làm hỏng lượt khác. */
+  if (signal) {
+    return request(`/api/warehouse/${encodeURIComponent(wh)}`, { signal })
+      .then((data) => { whCache.set(key, { at: Date.now(), data }); return data; });
+  }
+  if (whBusy.has(key)) return whBusy.get(key);
+  const job = request(`/api/warehouse/${encodeURIComponent(wh)}`)
+    .then((data) => { whCache.set(key, { at: Date.now(), data }); return data; })
+    .finally(() => { whBusy.delete(key); });
+  whBusy.set(key, job);
+  return job;
+};
+
+/* Ba loại "đếm số việc chờ" (phiếu phát liệu, việc trừ tồn, lô chưa rõ kho) được hỏi ở
+   nhiều nơi cùng lúc: thanh trên, hộp thông báo, và cả bảng tồn kho. Trước đây mỗi nơi
+   tự gọi nên mở/đóng bảng hay chuyển tab là bắn 6–9 lượt giống hệt nhau xuống máy chủ.
+   Nay dùng chung một kết quả trong 12 giây; lượt đang chạy thì các nơi khác chờ chung. */
+const COUNT_TTL = 12000;
+const countCache = new Map();
+const countBusy = new Map();
+
+const readCount = (path) => {
+  const hit = countCache.get(path);
+  if (hit && Date.now() - hit.at < COUNT_TTL) return Promise.resolve(hit.data);
+  if (countBusy.has(path)) return countBusy.get(path);
+  const job = request(path)
+    .then((data) => { countCache.set(path, { at: Date.now(), data }); return data; })
+    .finally(() => { countBusy.delete(path); });
+  countBusy.set(path, job);
+  return job;
+};
+
+/** Vừa xử lý xong việc gì thì bỏ bản đếm cũ, lần đọc kế tiếp lấy số mới ngay. */
+export const clearCountCache = () => { countCache.clear(); };
+
 export const api = {
   login: (username, password) =>
     request('/api/auth/login', {
@@ -112,16 +158,17 @@ export const api = {
     return request(`/api/issues?${params.toString()}`, { signal });
   },
   /* Chỉ đếm phiếu theo trạng thái (nhẹ, dùng cho số trên tab). */
-  issuesSummary: (signal) => request('/api/issues/summary', { signal }),
+  issuesSummary: () => readCount('/api/issues/summary'),
   issueDetail: (sheetNo, signal) =>
     request(`/api/issues/${encodeURIComponent(sheetNo)}`, { signal }),
   issueSeen: (sheetNo) =>
-    request(`/api/issues/${encodeURIComponent(sheetNo)}/seen`, { method: 'POST' }),
+    request(`/api/issues/${encodeURIComponent(sheetNo)}/seen`, { method: 'POST' })
+      .then((res) => { clearCountCache(); return res; }),
   approveIssue: (sheetNo, note = '') =>
     request(`/api/issues/${encodeURIComponent(sheetNo)}/approve`, {
       method: 'POST',
       body: JSON.stringify({ note }),
-    }),
+    }).then((res) => { clearCountCache(); return res; }),
 
   saveShelf: (payload) =>
     request('/api/me/shelf', { method: 'PUT', body: JSON.stringify(payload) }),
@@ -132,9 +179,11 @@ export const api = {
   saveMyRacks: (racks, wh = 'F3') =>
     request('/api/me/racks', { method: 'PUT', body: JSON.stringify({ racks, wh }) }),
 
-  /* Một kho: sơ đồ kệ + hàng đang nằm trên từng ô kệ. */
-  warehouse: (wh = 'F3', signal) => request(`/api/warehouse/${encodeURIComponent(wh)}`, { signal }),
-  warehouseF3: (signal) => request('/api/warehouse/f3', { signal }),
+  /* Một kho: sơ đồ kệ + hàng đang nằm trên từng ô kệ.
+     Dùng chung một bản đọc trong 8 giây: bấm qua lại giữa các ô cùng lô không phải
+     tải lại cả sơ đồ kho mỗi lần (trước đây mỗi lần bấm là một lượt tải lớn gây giật). */
+  warehouse: (wh = 'F3', signal) => readWarehouse(wh, signal),
+  warehouseF3: (signal) => readWarehouse('F3', signal),
 
   /* Danh sách ô kệ của cả ba kho để in nhãn QR (chỉ quản trị lấy được). */
   qrLabels: (signal) => request('/api/qr/labels', { signal }),
@@ -223,22 +272,22 @@ export const api = {
   stockPlacements: (signal) => request('/api/stock/placements', { signal }),
 
   /** Việc chờ chọn ô kệ để trừ tồn (lô nằm nhiều ô, tồn giảm) — hộp thông báo của màn cập nhật tồn. */
-  stockDeductTasks: (signal) => request('/api/stock/deduct-tasks', { signal }),
+  stockDeductTasks: () => readCount('/api/stock/deduct-tasks'),
 
   /** Chốt việc: trừ đúng các ô đã chọn. `picks` = [{ loc, qty }]. */
   resolveDeductTask: ({ id, picks }) => request(`/api/stock/deduct-tasks/${id}/resolve`, {
     method: 'POST',
     body: JSON.stringify({ picks }),
-  }),
+  }).then((res) => { clearCountCache(); return res; }),
 
   /** Lô đã lên kệ mà chưa ghi kho (nhập chính thức tách 101/122) — chờ thủ kho khai ô × kho. */
-  stockStTasks: (signal) => request('/api/stock/st-tasks', { signal }),
+  stockStTasks: () => readCount('/api/stock/st-tasks'),
 
   /** Chốt việc: ghi kho cho từng ô. `picks` = [{ loc, st, qty }]. */
   resolveStTask: ({ mat, lot, picks }) => request('/api/stock/st-tasks/resolve', {
     method: 'POST',
     body: JSON.stringify({ mat, lot, picks }),
-  }),
+  }).then((res) => { clearCountCache(); return res; }),
 
   /** Số đơn tạm nhập T8 của một lô (chỉ NPL mới có) — dùng cho hộp chi tiết. */
   stockTempReceipt: ({ mat = '', lot = '' } = {}, signal) => {
@@ -268,34 +317,34 @@ export const api = {
     request(`/api/warehouse/${encodeURIComponent(wh || 'F3')}/place`, {
       method: 'PUT',
       body: JSON.stringify({ loc, entries, on, wh }),
-    }),
+    }).then((res) => { whCache.clear(); return res; }),
 
   removeFromShelfSlot: (wh, loc, keys) =>
     request(`/api/warehouse/${encodeURIComponent(wh || 'F3')}/remove`, {
       method: 'PUT',
       body: JSON.stringify({ loc, keys, wh }),
-    }),
+    }).then((res) => { whCache.clear(); return res; }),
 
   /** Bỏ ĐÚNG một lô khỏi ô kệ (khoá thật: mã + lô + kho thực, không dùng entry_key). */
   stockUnplace: ({ mat = '', lot = '', st = '', loc = '' } = {}) =>
     request('/api/stock/unplace', {
       method: 'POST',
       body: JSON.stringify({ mat, lot, st, loc }),
-    }),
+    }).then((res) => { whCache.clear(); return res; }),
 
   /** Dời một PO sang ô kệ khác trong cùng kho (giữ nguyên số lượng / lô / ghi chú). */
   moveOnShelf: (wh, from, to, key) =>
     request(`/api/warehouse/${encodeURIComponent(wh || 'F3')}/move`, {
       method: 'PUT',
       body: JSON.stringify({ from, to, key, wh }),
-    }),
+    }).then((res) => { whCache.clear(); return res; }),
 
   /** Mức độ đầy (%) của một ô kệ. */
   setSlotFill: (wh, loc, pct) =>
     request(`/api/warehouse/${encodeURIComponent(wh || 'F3')}/fill`, {
       method: 'PUT',
       body: JSON.stringify({ loc, pct, wh }),
-    }),
+    }).then((res) => { whCache.clear(); return res; }),
 
   changePassword: (currentPassword, newPassword) =>
     request('/api/me/password', {

@@ -83,6 +83,14 @@ adminRouter.post('/users', async (req, res, next) => {
       password: req.body?.password,
       role: req.body?.role === 'admin' ? 'admin' : 'user',
       actor: req.user.username,
+      profile: {
+        teamNo: req.body?.teamNo,
+        deptParent: req.body?.deptParent,
+        dept: req.body?.dept,
+        jobTitle: req.body?.jobTitle,
+        workshop: req.body?.workshop,
+        materialType: req.body?.materialType,
+      },
     });
     res.status(201).json({ user });
   } catch (error) {
@@ -142,6 +150,13 @@ adminRouter.patch('/users/:id', async (req, res, next) => {
       role: req.body?.role,
       status: req.body?.status,
       displayName: req.body?.displayName,
+      /* Thông tin nhân sự: tổ, bộ phận mẹ, bộ phận, vị trí, xưởng, loại hàng quản lý. */
+      teamNo: req.body?.teamNo,
+      deptParent: req.body?.deptParent,
+      dept: req.body?.dept,
+      jobTitle: req.body?.jobTitle,
+      workshop: req.body?.workshop,
+      materialType: req.body?.materialType,
     }, req.user.username);
     clearSessionCache();
     res.json({ user });
@@ -169,7 +184,20 @@ adminRouter.get('/users/:id/config', async (req, res, next) => {
       return;
     }
     const [groups, racks] = await Promise.all([getGroups(id), getRacks(id)]);
-    res.json({ username: target.username, displayName: target.displayName, groups, racks });
+    res.json({
+      username: target.username,
+      displayName: target.displayName,
+      groups,
+      racks,
+      profile: {
+        teamNo: target.teamNo,
+        deptParent: target.deptParent,
+        dept: target.dept,
+        jobTitle: target.jobTitle,
+        workshop: target.workshop,
+        materialType: target.materialType,
+      },
+    });
   } catch (error) {
     next(error);
   }
