@@ -78,7 +78,27 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
     return all;
   };
 
-  const check = (parsed, all, shelfNow = {}) => {
+  /*
+   * Bản đồ ô đang có hàng + mức đầy từng khu kệ (F3/F7/F10) để xem trước biết
+   * ô nào đã kín 100% và chưa chứa lô này — báo sớm thay vì để lúc ghi mới lỗi.
+   */
+  const loadLayouts = async () => {
+    const slots = {};
+    const fill = {};
+    await Promise.all(WH_FRAMES.map(async (frame) => {
+      try {
+        const res = await api.warehouse(frame);
+        slots[frame] = res?.slots ?? {};
+        fill[frame] = res?.fill ?? {};
+      } catch {
+        slots[frame] = {};
+        fill[frame] = {};
+      }
+    }));
+    return { slots, fill };
+  };
+
+  const check = (parsed, all, shelfNow = {}, layouts = {}) => {
     const index = new Map();
     all.forEach((row) => {
       const base = `${row.matNo}|${row.matLot}`;
@@ -128,11 +148,20 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
       /* Ô đang nằm ở đó (theo bảng thật) — để bảng xem trước biết ô nào sẽ bị gỡ. */
       const olds = placementsFrom(shelfNow, row).filter((item) => item.loc);
       const keep = locs;
+      /* Ô đã đánh dấu đầy 100% mà lô này chưa có sẵn trong ô đó → báo sớm ở xem trước.
+         Giống luật máy chủ: ô kín 100% chỉ chặn hàng MỚI, lô đang nằm sẵn vẫn cập nhật được. */
+      const incomingKey = entryOfLine({ ...line, row }, { qty: 0 }).key;
+      const fullLocs = locs.filter((loc) => {
+        if (Number(layouts.fill?.[line.wh]?.[loc] ?? 0) < 100) return false;
+        const present = layouts.slots?.[line.wh]?.[loc] ?? [];
+        return !present.some((entry) => entry?.key === incomingKey);
+      });
       return {
         ...base,
         row,
-        status: 'ok',
-        why: '',
+        status: fullLocs.length ? 'warn' : 'ok',
+        why: fullLocs.length ? 'stock.up.err.slotFull' : '',
+        fullLocs,
         olds,
         dels: olds.filter((item) => !keep.includes(item.loc)),
         cells: locs.map((loc, at) => ({
@@ -153,7 +182,10 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
     const name = String(file.name || '').toLowerCase();
     try {
       const all = await ensureRows();
-      const shelfRes = await api.stockPlacements().catch(() => null);
+      const [shelfRes, layouts] = await Promise.all([
+        api.stockPlacements().catch(() => null),
+        loadLayouts(),
+      ]);
       const shelfNow = shelfRes?.placements ?? {};
       let parsed;
       if (name.endsWith('.csv') || name.endsWith('.txt')) {
@@ -161,7 +193,7 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
       } else {
         parsed = linesFromMatrix(await readExcel(file));
       }
-      setLines(check(parsed, all, shelfNow));
+      setLines(check(parsed, all, shelfNow, layouts));
     } catch {
       setLines([]);
       setReadError('stock.up.readErr');
@@ -170,9 +202,10 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
     }
   };
 
-  /* Tổng hợp để hiện "xem trước": gán bao nhiêu ô, gỡ bao nhiêu ô, bao nhiêu dòng lỗi. */
+  /* Tổng hợp để hiện "xem trước": gán bao nhiêu ô, gỡ bao nhiêu ô, bao nhiêu dòng lỗi/cảnh báo. */
   const okLines = lines.filter((line) => line.status !== 'err');
   const errCount = lines.length - okLines.length;
+  const warnCount = lines.filter((line) => line.status === 'warn').length;
   const addCells = okLines.reduce((acc, line) => acc + (line.status === 'done' ? 0 : line.cells.length), 0);
   const delCells = okLines.reduce((acc, line) => acc + (line.status === 'done' ? 0 : line.dels.length), 0);
 
@@ -194,7 +227,9 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
       const next = [...lines];
       const jobs = [];
       next.forEach((line, index) => {
-        if (line.status !== 'ok') {
+        /* Dòng cảnh báo (ô đầy) vẫn cho bấm áp dụng để máy chủ chặn lại đúng luật;
+           chỉ dòng lỗi cứng (thiếu mã/kho/ô, số lượng sai) mới bỏ qua không ghi. */
+        if (line.status === 'err') {
           err += 1;
           return;
         }
@@ -275,7 +310,8 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
      dòng hợp lệ đứng trước, dòng lỗi ngay sau. */
   const validLines = lines.filter((line) => line.status !== 'err');
   const errLines = lines.filter((line) => line.status === 'err');
-  const okCount = lines.filter((line) => line.status === 'ok').length;
+  /* Dòng hợp lệ + dòng cảnh báo đều được đưa vào áp dụng (máy chủ chặn ô đầy nếu cần). */
+  const okCount = validLines.length;
   /* File xuất từ hệ thống có thể 6.500 dòng, vẽ hết thì trình duyệt đứng: chặn 500 dòng
      hợp lệ + 300 dòng lỗi. Số dòng hợp lệ vẫn được ghi đủ khi bấm Áp dụng. */
   const PREVIEW_MAX = 500;
@@ -374,6 +410,7 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
             <span className="add">+ {formatNumber(addCells)} {t('stock.up.cells')}</span>
             <span className="del">− {formatNumber(delCells)} {t('stock.up.cells')}</span>
             {errCount > 0 && <span className="err">{formatNumber(errCount)} {t('stock.up.errRows')}</span>}
+            {warnCount > 0 && <span className="warn">{formatNumber(warnCount)} {t('stock.up.warnRows')}</span>}
           </div>
         )}
 
@@ -392,7 +429,7 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
               </thead>
               <tbody>
                 {previewLines.map((line) => (
-                  <tr key={`${line.no}-${line.lot}-${line.loc}`} className={line.status === 'err' ? 'err' : 'ok'}>
+                  <tr key={`${line.no}-${line.lot}-${line.loc}`} className={line.status === 'err' ? 'err' : (line.status === 'warn' ? 'warn' : 'ok')}>
                     <td className="num">{formatNumber(line.no)}</td>
                     <td><MatCode code={line.mat || '—'} /></td>
                     <td><span className="stk-lot">{line.lot || '—'}</span></td>
@@ -404,7 +441,7 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
                     <td>
                       <div className="stk-up-diff">
                         {line.cells?.map((cell) => (
-                          <span className="stk-loc add" key={`a-${cell.loc}`}>
+                          <span className={`stk-loc add${line.fullLocs?.includes(cell.loc) ? ' full' : ''}`} key={`a-${cell.loc}`}>
                             {cell.loc}
                             <i className="stk-loc-qty">{formatNumber(cell.qty)}</i>
                             {cell.fill !== null && cell.fill !== undefined ? <i className="stk-loc-pct">{cell.fill}%</i> : null}
@@ -423,6 +460,11 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
                     <td>
                       {line.status === 'err' ? (
                         <span className="stk-res err">
+                          <AlertTriangle size={12} />
+                          {line.why && line.why.startsWith('stock.') ? t(line.why, line.whyArgs) : (line.why || '—')}
+                        </span>
+                      ) : line.status === 'warn' ? (
+                        <span className="stk-res warn">
                           <AlertTriangle size={12} />
                           {line.why && line.why.startsWith('stock.') ? t(line.why, line.whyArgs) : (line.why || '—')}
                         </span>
@@ -463,7 +505,7 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
           onClick={apply}
         >
           {busy ? <Loader2 size={13} className="spin" /> : <Check size={13} />}
-          {busy ? t('stock.up.applying') : t('stock.up.apply', { n: formatNumber(okLines.filter((line) => line.status === 'ok').length) })}
+          {busy ? t('stock.up.applying') : t('stock.up.apply', { n: formatNumber(okCount) })}
         </button>
       </div>
     </div>
