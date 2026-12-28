@@ -1242,7 +1242,6 @@ const DICT = {
     /* Cửa "Thông báo" — gom 2 việc tồn kho vào một chỗ (2 tab) */
     'stock.notif.btn': 'Thông báo',
     'stock.notif.title': 'Thông báo',
-    'stock.notif.sub': 'Các việc thủ kho cần xử lý: chọn ô kệ để trừ tồn khi số lượng giảm, và khai kho cho ô kệ khi lô đã nhập chính thức.',
     'stock.notif.ded': 'Chọn ô kệ',
     'stock.notif.st': 'Chọn kho',
     'stock.bell.ded': '{n} lô cần chọn ô kệ để trừ tồn',
@@ -2506,7 +2505,6 @@ const DICT = {
     /* "Notifications" dialog — both stock jobs in one place (2 tabs) */
     'stock.notif.btn': 'Notifications',
     'stock.notif.title': 'Notifications',
-    'stock.notif.sub': 'Work the keeper must handle: pick cells to deduct when stock drops, and declare the warehouse of a cell once the lot is officially received.',
     'stock.notif.ded': 'Pick cell',
     'stock.notif.st': 'Pick warehouse',
     'stock.bell.ded': '{n} lots need a slot to deduct',
@@ -3771,7 +3769,6 @@ const DICT = {
     /* “通知”弹窗 — 两个库存待办集中在一处（两个标签） */
     'stock.notif.btn': '通知',
     'stock.notif.title': '通知',
-    'stock.notif.sub': '待仓库处理的提醒：库存减少时选择扣减货位、批次正式入库后为货位指定仓库。',
     'stock.notif.ded': '选择货位',
     'stock.notif.st': '选择仓库',
     'stock.bell.ded': '{n} 个批次待选择扣减货位',

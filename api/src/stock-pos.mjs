@@ -1,6 +1,8 @@
 import { biQuery, query as erpQuery } from './db.mjs';
 import { placedCellIndex } from './warehouse.mjs';
 import { STOCK_POS_SQL } from './sql-stock-pos.mjs';
+import { sqlData } from './data-mode.mjs';
+import { demoStore } from './demo-store.mjs';
 
 /**
  * Dữ liệu cho bảng "Cập nhật vị trí tồn kho".
@@ -219,6 +221,64 @@ const statsOf = (rows, index) => {
 };
 
 /**
+ * Bảng tồn kho ở chế độ dữ liệu mẫu: lọc + phân trang trên file mẫu theo đúng các tham
+ * số giao diện gửi lên; chưa có bảng vị trí thật nên mọi lô đều tính là "chưa gán kệ".
+ */
+const demoPositions = async ({
+  q = '', page = 1, pageSize = 50, tab = '', frames = '', whs = '', groups = [],
+} = {}) => {
+  const fields = ['matNo', 'matName', 'matLot', 'style', 'wh', 'whName', 'doc', 'reason', 'supplier', 'matKind'];
+  const needle = String(q).trim().toLowerCase();
+  let filtered = needle
+    ? demoStore.allStockPositions()
+        .filter((row) => fields.some((field) => String(row[field] ?? '').toLowerCase().includes(needle)))
+    : demoStore.allStockPositions();
+
+  const wantFrames = String(frames).split(',').map((item) => item.trim().toUpperCase()).filter(Boolean);
+  if (wantFrames.length) {
+    filtered = filtered.filter((row) => wantFrames.some((frame) => framesOfRow(row).has(frame)));
+  }
+
+  const wantGroups = groups.map((item) => String(item || '').trim().toUpperCase()).filter(Boolean);
+  if (wantGroups.length) {
+    filtered = filtered.filter((row) => {
+      const mat = String(row.matNo || '').toUpperCase();
+      return wantGroups.some((code) => mat.startsWith(code));
+    });
+  }
+
+  const stats = statsOf(filtered, new Map());
+  if (tab === 'assigned' || tab === 'unassigned') {
+    filtered = filtered.filter(() => tab !== 'assigned');
+  }
+
+  const whStats = whStatsOf(filtered);
+  const wantWhs = String(whs).split(',').map((item) => item.trim()).filter(Boolean);
+  if (wantWhs.length) {
+    const keep = new Set(wantWhs);
+    filtered = filtered.filter((row) => whCodesOf(row).some((code) => keep.has(code)));
+  }
+
+  const size = Math.min(Math.max(Number(pageSize) || 50, 10), 200);
+  const total = filtered.length;
+  const pages = Math.max(1, Math.ceil(total / size));
+  const current = Math.min(Math.max(Number(page) || 1, 1), pages);
+  const start = (current - 1) * size;
+  return {
+    source: 'demo',
+    at: new Date().toISOString(),
+    total,
+    page: current,
+    pages,
+    pageSize: size,
+    totals: totalsOf(filtered),
+    stats,
+    whStats,
+    rows: filtered.slice(start, start + size),
+  };
+};
+
+/**
  * Một trang của bảng: lọc theo từ khoá (mã, tên, lô, số phiếu, kho, lý do), theo khu kệ
  * (F3/F10/F7) và theo tab (đã gán kệ / chưa gán kệ) — TẤT CẢ ở máy chủ, để bấm tab
  * "Đã gán kệ" là thấy đủ số dòng như con số trên tab, không phụ thuộc trang đang xem.
@@ -226,6 +286,7 @@ const statsOf = (rows, index) => {
 export const getStockPositions = async ({
   q = '', page = 1, pageSize = 50, tab = '', frames = '', whs = '', groups = [], timeoutMs = 90000,
 } = {}) => {
+  if (!sqlData()) return demoPositions({ q, page, pageSize, tab, frames, whs, groups });
   const { rows } = await ensureCache({ timeoutMs });
   const needle = String(q).trim().toLowerCase();
   const fields = ['matNo', 'matName', 'matLot', 'style', 'wh', 'whName', 'doc', 'reason', 'supplier', 'matKind'];

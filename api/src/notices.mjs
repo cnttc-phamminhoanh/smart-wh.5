@@ -1,4 +1,5 @@
 import { query } from './db.mjs';
+import { sqlData } from './data-mode.mjs';
 
 /**
  * Thông báo nội bộ: "Yêu cầu nhập kho chính thức".
@@ -58,6 +59,12 @@ const activeRecipients = async (usernames) => {
  * Trả về số thông báo đã ghi (mỗi dòng PO × mỗi người nhận là một thông báo).
  */
 export const sendInboundRequest = async ({ from = '', to = [], items = [], note = '' }) => {
+  if (!sqlData()) {
+    const error = new Error('Chế độ dữ liệu mẫu — không ghi vào dữ liệu thật');
+    error.status = 503;
+    error.code = 'DEMO';
+    throw error;
+  }
   const recipients = await activeRecipients(to);
   if (!recipients.length) {
     const error = new Error('Không tìm thấy tài khoản nhận hợp lệ');
@@ -113,6 +120,7 @@ const mapNotice = (row, readIds) => {
 export const listNotices = async (username, limit = 40) => {
   const user = String(username ?? '').trim();
   if (!user) return { items: [], unread: 0 };
+  if (!sqlData()) return { items: [], unread: 0 };
   const size = Math.min(Math.max(Number(limit) || 40, 1), 100);
 
   const rows = await query(`
@@ -147,6 +155,7 @@ export const listNotices = async (username, limit = 40) => {
 
 /** Đánh dấu đã đọc (bấm mở xem). Gọi lại nhiều lần cũng không nhân đôi. */
 export const markNoticesRead = async (username, ids = []) => {
+  if (!sqlData()) return { marked: 0 };
   const user = String(username ?? '').trim();
   const list = [...new Set(ids.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0))];
   if (!user || !list.length) return { marked: 0 };

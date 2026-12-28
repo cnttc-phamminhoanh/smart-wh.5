@@ -1,6 +1,7 @@
 import { config, useBiDatabase } from './config.mjs';
 import { refreshPositions } from './stock-pos.mjs';
 import { syncPlacements } from './warehouse.mjs';
+import { sqlData } from './data-mode.mjs';
 
 /**
  * Đồng bộ số lượng tồn kho (bi_stock) vào bảng vị trí kệ `swh.wh_placements`.
@@ -30,6 +31,7 @@ export const stockSyncStatus = () => ({
 
 /** Một vòng đồng bộ. `force` = người dùng bấm tay, bỏ qua ngưỡng chống dữ liệu thiếu. */
 export const runStockSync = async (note = 'auto', { force = false } = {}) => {
+  if (!sqlData()) return { ...lastRun, note: 'chế độ dữ liệu mẫu — không đồng bộ vào dữ liệu thật' };
   if (!useBiDatabase) return { ...lastRun, note: 'chưa khai báo máy chủ tồn kho' };
   if (running) return { ...lastRun, note: 'đang chạy' };
   running = true;

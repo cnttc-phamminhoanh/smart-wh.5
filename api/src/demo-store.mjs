@@ -10,6 +10,9 @@ const readJson = (name) =>
 let poRows = null;
 let goodsTypes = null;
 let countsByCode = null;
+let stockTasks = null;
+let stockPositions = null;
+let issues = null;
 
 const loadPoRows = () => {
   if (!poRows) poRows = readJson('po-list.demo.json');
@@ -19,6 +22,24 @@ const loadPoRows = () => {
 const loadGoodsTypes = () => {
   if (!goodsTypes) goodsTypes = readJson('goods-types.demo.json');
   return goodsTypes;
+};
+
+/** Việc chờ của hộp thông báo tồn kho: chọn ô kệ để trừ / chọn kho cho ô. */
+const loadStockTasks = () => {
+  if (!stockTasks) stockTasks = readJson('stock-tasks.demo.json');
+  return stockTasks;
+};
+
+/** Các lô hiển thị trên bảng "Cập nhật vị trí tồn kho" ở chế độ mẫu. */
+const loadStockPositions = () => {
+  if (!stockPositions) stockPositions = readJson('stock-positions.demo.json');
+  return stockPositions;
+};
+
+/** Phiếu phát liệu ở chế độ mẫu: danh sách + chi tiết từng phiếu. */
+const loadIssues = () => {
+  if (!issues) issues = readJson('issues.demo.json');
+  return issues;
 };
 
 /**
@@ -48,5 +69,8 @@ export const demoStore = {
     if (!countsByCode) buildCounts();
     return countsByCode.get(String(code ?? '').toUpperCase()) ?? 0;
   },
+  allStockTasks: loadStockTasks,
+  allStockPositions: () => loadStockPositions()?.rows ?? [],
+  allIssues: loadIssues,
   isReady: () => fs.existsSync(path.join(DATA_DIR, 'po-list.demo.json')),
 };
