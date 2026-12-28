@@ -1,5 +1,5 @@
 import { query } from './db.mjs';
-import { useDatabase } from './config.mjs';
+import { sqlData } from './data-mode.mjs';
 
 /**
  * Bảng "Luồng nhập kho" — hai danh sách phiếu đang nằm ở kho 102:
@@ -194,7 +194,7 @@ const markKhoMoves = (rows) => {
  * Luôn trả về đủ khoá, bảng nào lỗi thì khoá `ok` = false kèm lý do.
  */
 export const loadInboundBoard = async () => {
-  if (!useDatabase) {
+  if (!sqlData()) {
     return {
       at: new Date().toISOString(),
       demo: true,

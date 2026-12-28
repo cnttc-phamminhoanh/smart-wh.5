@@ -1,0 +1,109 @@
+{
+  "deduct": [
+    {
+      "id": 1001,
+      "at": "2026-12-28T08:12:30.000Z",
+      "st": "122",
+      "matNo": "M11201H00546",
+      "matName": "1x1 Silky Lightweight RIB RI10451 PRINT-CAR-SU27-ALL-NFA1007A-100C185G-66 inch cuttable width",
+      "lot": "261222007-1-B0",
+      "unit": "PCS",
+      "sum": 1941,
+      "qty": 1850,
+      "need": 91,
+      "cells": [
+        { "loc": "GIF3-B1-1-7", "qty": 754 },
+        { "loc": "GIF3-B1-1-8", "qty": 1187 }
+      ],
+      "note": "Tồn kho BI giảm so với hàng đang xếp trên kệ — cần chọn ô để trừ."
+    },
+    {
+      "id": 1002,
+      "at": "2026-12-28T08:05:10.000Z",
+      "st": "154",
+      "matNo": "M11201W00262",
+      "matName": "1x1 Silky Lightweight RIB RI10451 WH190750 Classic Ivory -100C185G-66 inch cuttable width",
+      "lot": "261224003-1-W0",
+      "unit": "YD",
+      "sum": 5306,
+      "qty": 5180,
+      "need": 126,
+      "cells": [
+        { "loc": "GIF3-A4-2-14", "qty": 2078 },
+        { "loc": "GIF3-A4-2-15", "qty": 2399 },
+        { "loc": "GIF3-A4-2-16", "qty": 829 }
+      ],
+      "note": ""
+    },
+    {
+      "id": 1003,
+      "at": "2026-12-28T07:58:44.000Z",
+      "st": "101",
+      "matNo": "M11101L00022",
+      "matName": "SNP Terry TE10480 Regular Finish BL104315 Chambray Shirt-82C18P245G-64inch cuttable width",
+      "lot": "261112026-2-L0",
+      "unit": "SET",
+      "sum": 1188,
+      "qty": 1130,
+      "need": 58,
+      "cells": [
+        { "loc": "GIF3-D14-1-1", "qty": 154 },
+        { "loc": "GIF3-D14-2-1", "qty": 1034 }
+      ],
+      "note": ""
+    }
+  ],
+  "st": [
+    {
+      "mat": "M61002000302",
+      "lot": "260804003-35-A",
+      "matName": "Inner carton 5-ply corrugated, 40x30x20cm, flat packed",
+      "unit": "PCS",
+      "cells": [
+        { "loc": "GIF3-D1-1-2", "wh": "F3", "qty": 95 },
+        { "loc": "GIF3-D1-1-3", "wh": "F3", "qty": 50 }
+      ],
+      "khos": [
+        { "st": "101", "qty": 80 },
+        { "st": "122", "qty": 65 }
+      ],
+      "shelf": 145,
+      "total": 145
+    },
+    {
+      "mat": "M11201C00144",
+      "lot": "261019010-1-C0",
+      "matName": "1x1 Non FR Polyester RIB Regular Finish RI10333 BR91119 Jute-100P230G-65 inch cuttable width",
+      "unit": "PCS",
+      "cells": [
+        { "loc": "GIF3-A2-1-1", "wh": "F3", "qty": 17 },
+        { "loc": "GIF3-A2-2-1", "wh": "F3", "qty": 29 },
+        { "loc": "GIF3-A2-3-1", "wh": "F3", "qty": 326 }
+      ],
+      "khos": [
+        { "st": "122", "qty": 120 },
+        { "st": "154", "qty": 252 }
+      ],
+      "shelf": 372,
+      "total": 372
+    },
+    {
+      "mat": "M11201E00065",
+      "lot": "261019002-4-E0",
+      "matName": "1x1 Silky Lightweight RIB RI10451 OR190728 Classic Persica-100C185G-66 inch cuttable width",
+      "unit": "PCS",
+      "cells": [
+        { "loc": "GIF3-B1-1-1", "wh": "F3", "qty": 2 },
+        { "loc": "GIF3-B1-1-2", "wh": "F3", "qty": 2 },
+        { "loc": "GIF3-B1-1-3", "wh": "F3", "qty": 5 },
+        { "loc": "GIF3-B1-1-4", "wh": "F3", "qty": 4 }
+      ],
+      "khos": [
+        { "st": "101", "qty": 7 },
+        { "st": "306", "qty": 6 }
+      ],
+      "shelf": 13,
+      "total": 13
+    }
+  ]
+}

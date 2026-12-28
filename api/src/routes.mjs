@@ -45,7 +45,7 @@ import { readCache, writeCache } from './cache-disk.mjs';
  * Nhóm mã / dãy kệ: đã nối SQL Server và đã tạo bảng swh.* thì đọc từ DB,
  * chưa sẵn sàng (demo hoặc chưa chạy script) thì dùng file JSON như trước.
  */
-const sqlAccounts = async () => useDatabase && (await accounts.usersReady());
+const sqlAccounts = async () => sqlData() && (await accounts.usersReady());
 
 const groupsOf = async (user) => ((await sqlAccounts())
   ? accounts.getGroups(user.id)

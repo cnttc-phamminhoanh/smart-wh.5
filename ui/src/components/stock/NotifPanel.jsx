@@ -30,7 +30,6 @@ export default function NotifPanel({ onClose, onDone, dedCount = 0, stCount = 0,
             {' '}
             {t('stock.notif.title')}
           </h3>
-          <em>{t('stock.notif.sub')}</em>
         </div>
         <button type="button" className="btn-icon" onClick={onClose} aria-label={t('stock.close')} title={t('stock.close')}>
           <X size={15} />
