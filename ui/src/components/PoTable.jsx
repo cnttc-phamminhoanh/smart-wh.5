@@ -86,6 +86,13 @@ function renderCell(column, row, t, place) {
             <span className="po-no" title={row.po_no}>{row.po_no}</span>
             <span className="po-id">#{row.po_id}</span>
           </span>
+          {row.temp_nos?.length > 0 && (
+            <span className="po-temp" title={`${t('po.tempLabel')}: ${row.temp_nos.join(' · ')}`}>
+              <i>{t('po.tempTag')}</i>
+              <span className="po-temp-no">{row.temp_nos[0]}</span>
+              {row.temp_nos.length > 1 && <b className="po-more">+{row.temp_nos.length - 1}</b>}
+            </span>
+          )}
           {loc && (
             <span className="po-meta">
               <span
@@ -119,6 +126,13 @@ function renderCell(column, row, t, place) {
         <div className="cell-item">
           <MatCode code={row.mat_no} />
           <span className="mat-name" title={row.mat_name}>{row.mat_name || '—'}</span>
+          {row.made_lots?.length > 0 && (
+            <span className="mat-lot" title={`${t('po.lotLabel')}: ${row.made_lots.join(' · ')}`}>
+              <i>{t('po.lotTag')}</i>
+              <span className="mat-lot-no">{row.made_lots[0]}</span>
+              {row.made_lots.length > 1 && <b className="po-more">+{row.made_lots.length - 1}</b>}
+            </span>
+          )}
         </div>
       );
     case 'mat_type':

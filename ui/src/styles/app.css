@@ -17512,3 +17512,98 @@ html { -webkit-tap-highlight-color:transparent; }
 /* Chip lọc kho trong bảng chi tiết tồn kho: chữ đang chọn dùng màu hồng đỏ của
    thương hiệu, nhìn chói và lạc tông với phần còn lại — đổi sang tím. */
 .db-wh-chip[data-on=true] { color:var(--violet-ink); }
+
+/* Số đơn tạm nhập nằm dưới số PO / ID; số lô nằm dưới mã và tên NPL.
+   Một PO có thể có nhiều đơn / nhiều lô: hiện cái mới nhất, còn lại gom vào "+N",
+   rê chuột vào để xem cả danh sách. */
+.po-temp,
+.mat-lot{
+  display:flex;
+  align-items:center;
+  gap:4px;
+  min-width:0;
+  font-size:9.5px;
+  line-height:1.25;
+}
+.po-temp > i,
+.mat-lot > i{
+  flex:0 0 auto;
+  font-style:normal;
+  font-size:8.5px;
+  font-weight:700;
+  letter-spacing:.02em;
+  color:var(--ink-3);
+}
+.po-temp-no,
+.mat-lot-no{
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  font-family:var(--mono);
+  font-weight:600;
+  color:var(--ink-2);
+}
+.po-more{
+  flex:0 0 auto;
+  padding:0 4px;
+  border-radius:5px;
+  background:#f3eefc;
+  font-size:8.5px;
+  font-weight:800;
+  line-height:13px;
+  color:var(--violet-ink);
+  font-variant-numeric:tabular-nums;
+}
+/* Hộp chi tiết PO: khối số đơn tạm nhập dùng chung khuôn với khối số lô */
+.pd-temps .pd-lot-no{font-family:var(--mono);}
+
+@media(max-width:700px){
+  .po-temp,
+  .mat-lot{font-size:8.5px; gap:3px;}
+  .po-temp > i,
+  .mat-lot > i{font-size:7.5px;}
+  /* Màn hẹp: cho mã xuống dòng thay vì cắt còn một nửa */
+  .po-temp-no,
+  .mat-lot-no{white-space:normal; overflow-wrap:anywhere;}
+  .po-more{font-size:7.5px; line-height:12px; padding:0 3px;}
+}
+
+/* Cột "Kho" trong hộp Cập nhật vị trí tồn kho: bỏ hẳn chip màu,
+   chỉ còn số kho to và đậm, tên kho nhỏ và nhạt ngay bên dưới. */
+.stk-whs{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:7px;
+}
+.stk-whs .stk-wh{
+  display:block;
+  padding:0;
+  border-radius:0;
+  background:none;
+  white-space:normal;
+}
+.stk-whs .stk-wh > b{
+  display:block;
+  font-family:var(--mono);
+  font-size:14px;
+  font-weight:800;
+  line-height:1.1;
+  letter-spacing:.01em;
+  color:var(--ink);
+  font-variant-numeric:tabular-nums;
+}
+.stk-whs .stk-wh-name{
+  margin-top:2px;
+  font-size:10.5px;
+  font-weight:600;
+  line-height:1.3;
+  color:var(--muted);
+  max-width:190px;
+}
+@media(max-width:700px){
+  .stk-whs{gap:6px;}
+  .stk-whs .stk-wh > b{font-size:13px;}
+  .stk-whs .stk-wh-name{font-size:10px; max-width:150px;}
+}

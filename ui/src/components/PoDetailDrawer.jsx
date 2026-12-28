@@ -51,6 +51,7 @@ export default function PoDetailDrawer({ row, onClose, onPutaway }) {
   /* Số lô của dòng PO: { lots, count, qty } — lấy từ phiếu báo nhận hàng bên ERP. */
   const [lotsData, setLotsData] = useState(null);
   const [lotsOpen, setLotsOpen] = useState(false);
+  const [tempsOpen, setTempsOpen] = useState(false);
   const slotKey = row ? shelfKeyOf(row) : '';
 
   useEffect(() => {
@@ -75,6 +76,7 @@ export default function PoDetailDrawer({ row, onClose, onPutaway }) {
     let alive = true;
     setLotsData(null);
     setLotsOpen(false);
+    setTempsOpen(false);
     api
       .lotsOf({ po_no: row.po_no, mat_no: row.mat_no })
       .then((result) => {
@@ -83,10 +85,11 @@ export default function PoDetailDrawer({ row, onClose, onPutaway }) {
           lots: Array.isArray(result?.lots) ? result.lots : [],
           count: Number(result?.count) || 0,
           qty: Number(result?.qty) || 0,
+          temps: Array.isArray(result?.temps) ? result.temps : [],
         });
       })
       .catch(() => {
-        if (alive) setLotsData({ lots: [], count: 0, qty: 0 });
+        if (alive) setLotsData({ lots: [], count: 0, qty: 0, temps: [] });
       });
     return () => {
       alive = false;
@@ -130,6 +133,8 @@ export default function PoDetailDrawer({ row, onClose, onPutaway }) {
 
   const lots = lotsData?.lots ?? [];
   const lotShown = lotsOpen ? lots : lots.slice(0, LOT_PREVIEW);
+  const temps = lotsData?.temps ?? [];
+  const tempShown = tempsOpen ? temps : temps.slice(0, LOT_PREVIEW);
 
   return (
     <div className="po-modal-root" role="dialog" aria-modal="true" aria-label={t('drawer.aria', { po: row.po_no })}>
@@ -192,6 +197,46 @@ export default function PoDetailDrawer({ row, onClose, onPutaway }) {
               <b className="pd-kpi-val is-money">{formatUsd(row.temp_rcv_usd)}</b>
             </div>
           </div>
+
+          {/* Số đơn tạm nhập: một PO có thể về nhiều đợt, mỗi đợt một đơn */}
+          <section className="pd-card pd-lots pd-temps">
+            <div className="pd-card-head">
+              <h5>
+                <Boxes size={12} />
+                {t('drawer.temps')}
+              </h5>
+              {temps.length > 0 && (
+                <span className="pd-lots-sum">{t('drawer.tempCount', { n: temps.length })}</span>
+              )}
+            </div>
+
+            {lotsData === null ? (
+              <span className="pd-empty">{t('data.loading')}</span>
+            ) : temps.length === 0 ? (
+              <span className="pd-empty">{t('drawer.tempNone')}</span>
+            ) : (
+              <>
+                <div className="pd-lot-list" data-open={tempsOpen}>
+                  {tempShown.map((item) => (
+                    <div className="pd-lot" key={item.no}>
+                      <span className="pd-lot-no">{item.no}</span>
+                      <span className="pd-lot-qty">{formatNumber(item.qty)}<i>{item.unit}</i></span>
+                      <span className="pd-lot-date">{item.at ? formatDate(item.at) : '–'}</span>
+                      <span className="pd-lot-check" data-on={item.done} title={item.done ? t('drawer.tempChecked') : ''}>
+                        {item.done ? <Check size={11} /> : null}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                {temps.length > LOT_PREVIEW && (
+                  <button type="button" className="pd-lot-more" onClick={() => setTempsOpen((v) => !v)}>
+                    <ChevronDown size={12} data-open={tempsOpen} />
+                    {tempsOpen ? t('drawer.lotLess') : t('drawer.lotMore', { n: temps.length - LOT_PREVIEW })}
+                  </button>
+                )}
+              </>
+            )}
+          </section>
 
           {/* Số lô (made_lot): một PO có thể về nhiều lô, mỗi lô một dòng */}
           <section className="pd-card pd-lots">

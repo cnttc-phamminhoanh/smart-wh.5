@@ -2,6 +2,7 @@ import { sqlData } from './data-mode.mjs';
 import { query } from './db.mjs';
 import { demoStore } from './demo-store.mjs';
 import { inspectOf, inspectStates } from './inspection.mjs';
+import { noticeOf, noticesOfRows } from './po-lots.mjs';
 import { sanitizeGroups } from './user-store.mjs';
 import { GOODS_TYPE_SQL, PO_LIST_SQL } from './sql-text.mjs';
 
@@ -386,6 +387,21 @@ export const withInspect = async (rows) => {
   });
 };
 
+/**
+ * Gắn số đơn tạm nhập và số lô cho các dòng ĐANG hiện trên trang.
+ * Chỉ tra cho đúng trang đó (một câu truy vấn gộp), không tra cho cả danh sách.
+ */
+export const withNotice = async (rows) => {
+  if (!Array.isArray(rows) || !rows.length) return rows;
+  const blank = { temp_nos: [], made_lots: [] };
+  if (!sqlData()) return rows.map((row) => ({ ...row, ...blank }));
+  const map = await noticesOfRows(rows);
+  return rows.map((row) => {
+    const hit = noticeOf(map, row);
+    return { ...row, temp_nos: hit.temps, made_lots: hit.lots };
+  });
+};
+
 // Số truy vấn chi tiết chạy song song khi mở kệ (kệ thường vài chục PO).
 const SHELF_PARALLEL = 6;
 
@@ -477,7 +493,7 @@ export const getPoList = async ({
 
     return {
       mode: sqlData() ? 'sql' : 'demo',
-      rows: await withInspect(ordered.slice(offset, offset + size)),
+      rows: await withNotice(await withInspect(ordered.slice(offset, offset + size))),
       page: currentPage,
       pageSize: size,
       total: filtered.length,
@@ -533,7 +549,7 @@ export const getPoList = async ({
     });
 
     const offset = (currentPage - 1) * size;
-    const pageRows = await withInspect(ordered.slice(offset, offset + size).map(withPlace));
+    const pageRows = await withNotice(await withInspect(ordered.slice(offset, offset + size).map(withPlace)));
 
     const stats = buildStats(shown);
 
