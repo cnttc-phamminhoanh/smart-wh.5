@@ -7542,6 +7542,7 @@ button.pk-date:hover {
 .db-stock-head {
   display:flex;
   align-items:flex-end;
+  flex-wrap:wrap;
   gap:10px;
 }
 .db-stock-head h4 {
@@ -7595,6 +7596,30 @@ button.pk-date:hover {
   color:#5b3fa8;
   box-shadow:0 2px 6px -4px #3d2f6b66;
 }
+/* "Xem chi tiết" — hành động phụ ở cuối dòng tiêu đề: chỉ là chữ nhỏ, không khung, để không
+   cạnh tranh với chip lọc và hai nút chuyển nhóm hàng. */
+.db-stock-expall {
+  display:inline-flex;
+  align-items:center;
+  flex:none;
+  gap:3px;
+  height:21px;
+  padding:0;
+  border:0;
+  background:transparent;
+  color:#8b7ba3;
+  font-family:inherit;
+  font-size:8.8px;
+  font-weight:900;
+  letter-spacing:.05em;
+  text-transform:uppercase;
+  cursor:pointer;
+  white-space:nowrap;
+  transition:color .12s ease;
+}
+.db-stock-expall:hover { color:#5b3fa8; }
+.db-stock-expall[data-on] { color:#5b3fa8; }
+.db-stock-expall[data-on] svg { transform:rotate(180deg); }
 .db-stock-grid {
   display:grid;
   grid-template-columns:repeat(6,minmax(0,1fr));
@@ -7743,10 +7768,123 @@ button.pk-date:hover {
   overflow:hidden;
   text-overflow:ellipsis;
 }
-.db-stock-mrow + .db-stock-mrow { margin-top:3px; }
+/* Mỗi dòng mã M là một khối: dòng mã + tiền ở trên, danh sách kho xổ xuống ở dưới. */
+.db-stock-mblock + .db-stock-mblock { margin-top:3px; }
+.db-stock-mrowwrap {
+  display:flex;
+  align-items:stretch;
+  gap:2px;
+}
+.db-stock-mrowwrap .db-stock-mrow {
+  flex:1;
+  min-width:0;
+}
+/* Số lô của đúng mã M: huy hiệu nhỏ (như số thông báo) ở góc trên bên phải mã. */
+.db-stock-matbox {
+  flex:none;
+  display:inline-flex;
+  align-items:flex-start;
+  gap:2px;
+}
+.db-stock-mlots {
+  display:inline-block;
+  min-width:13px;
+  margin-top:-3px;
+  padding:0 3px;
+  border:0;
+  border-radius:999px;
+  background:color-mix(in srgb, var(--c) 88%, #fff);
+  color:#fff;
+  font-style:normal;
+  font-size:6.8px;
+  font-weight:900;
+  line-height:1.45;
+  text-align:center;
+  font-variant-numeric:tabular-nums;
+  letter-spacing:0;
+  white-space:nowrap;
+}
+/* Mã M chỉ nằm một kho: ghi luôn tên kho cạnh mã, nhỏ và nhạt để không tranh chỗ với số tiền. */
+.db-stock-matwh {
+  flex:1 1 auto;
+  min-width:0;
+  max-width:52%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  font-size:7.4px;
+  font-weight:600;
+  color:#b0a3c6;
+}
+/* Nút mũi tên mở danh sách kho của dòng mã M (chỉ hiện khi mã đó nằm từ 2 kho). */
+.db-stock-mexp {
+  flex:none;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:12px;
+  padding:0;
+  border:0;
+  border-radius:5px;
+  background:transparent;
+  color:#b3a6c8;
+  cursor:pointer;
+  transition:color .12s ease, background .12s ease;
+}
+.db-stock-mexp:hover { color:var(--c); background:color-mix(in srgb, var(--c) 10%, #fff); }
+.db-stock-mexp[data-on=true] { color:var(--c); }
+.db-stock-mexp[data-on=true] svg { transform:rotate(180deg); }
+/* Từng kho của dòng mã M: mã + tên kho bên trái, số lô và thành tiền bên phải. */
+.db-stock-whlist {
+  list-style:none;
+  margin:2px 0 0;
+  padding:2px 0 2px 8px;
+  border-left:1px solid color-mix(in srgb, var(--c) 18%, #fff);
+}
+.db-stock-whrow {
+  display:flex;
+  align-items:baseline;
+  gap:4px;
+  padding:1px 4px;
+}
+.db-stock-whcode {
+  flex:none;
+  font-size:8.4px;
+  font-weight:800;
+  color:#7d6d97;
+  font-variant-numeric:tabular-nums;
+}
+.db-stock-whname {
+  flex:1 1 auto;
+  min-width:0;
+  max-width:46%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  font-size:7.4px;
+  font-weight:600;
+  color:#b0a3c6;
+}
+.db-stock-whlots {
+  flex:none;
+  margin-left:auto;
+  font-style:normal;
+  font-size:7.2px;
+  font-weight:700;
+  color:#a99bc0;
+  white-space:nowrap;
+}
+.db-stock-whrow b {
+  flex:none;
+  font-size:9.2px;
+  font-weight:900;
+  color:var(--c);
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
 .db-stock-mrow:hover { background:color-mix(in srgb, var(--c) 9%, #fff); }
 .db-stock-mrow[data-on] { border-color:var(--c); background:color-mix(in srgb, var(--c) 13%, #fff); }
-.db-stock-mrow[data-zero=true] b { color:color-mix(in srgb, var(--c) 24%, #c6b9d8); font-weight:800; }
+.db-stock-mblock[data-zero=true] .db-stock-mrow b { color:color-mix(in srgb, var(--c) 24%, #c6b9d8); font-weight:800; }
 
 /* Thẻ nhỏ hiện khi rê chuột: cùng ngôn ngữ với thẻ KPI (bo 12px, viền --line, bóng mềm),
    chấm màu mức cảnh báo + các năm xếp thành dòng có đường kẻ mảnh. */
@@ -7835,6 +7973,12 @@ button.pk-date:hover {
 
 @media (max-width:1100px) {
   .db-stock-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media (max-width:820px) {
+  .db-stock-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+}
+@media (max-width:560px) {
+  .db-stock-grid { grid-template-columns:minmax(0,1fr); }
 }
 
 /* ── Hộp thoại "Số lô hàng lỗi chưa xử lý": kế hoạch xử lý + tuổi tồn + bảng chi tiết ── */

@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, Check, Loader2, X } from 'lucide-react';
 
 import { api } from '../../api.js';
+import { errKey } from '../../lib/err.js';
 import { formatNumber } from '../../lib/format.js';
 import { useI18n } from '../../lib/i18n.jsx';
 import MatCode from '../MatCode.jsx';
@@ -81,7 +82,7 @@ export default function DeductPanel({ onClose, onDone }) {
       setTasks((prev) => prev.filter((row) => row.id !== task.id));
       onDone?.(res);
     } catch (err) {
-      setError(err?.message || t('stock.ded.fail'));
+      setError(t(errKey(err, 'stock.ded.fail')));
     } finally {
       setSaving(0);
     }

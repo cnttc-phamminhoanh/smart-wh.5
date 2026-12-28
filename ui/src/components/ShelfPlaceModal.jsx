@@ -6,6 +6,7 @@ import { api } from '../api.js';
 import DatePicker from './DatePicker.jsx';
 import ScanQrModal from './ScanQrModal.jsx';
 import { useI18n } from '../lib/i18n.jsx';
+import { errKey } from '../lib/err.js';
 import { formatNumber } from '../lib/format.js';
 import { materialsText, WAREHOUSES, warehouseLabel, warehouseOfLoc } from '../lib/warehouse.js';
 
@@ -347,7 +348,7 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
       })
       .catch((err) => {
         if (!alive || err.name === 'AbortError') return;
-        setError(err.message);
+        setError(t(errKey(err, 'stock.error')));
       });
     return () => {
       alive = false;
@@ -946,7 +947,7 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
         pct: Object.fromEntries(locs.map((loc) => [loc, pctOf(loc)])),
       });
     } catch (err) {
-      setError(err.message);
+      setError(t(errKey(err, 'stock.error')));
     } finally {
       setBusy(false);
     }
@@ -1003,7 +1004,7 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
       setBusy(false);
       closeAfterPlace(false);
     } catch (err) {
-      setError(err.message);
+      setError(t(errKey(err, 'stock.error')));
       setBusy(false);
     }
   };

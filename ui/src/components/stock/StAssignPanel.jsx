@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, Check, Loader2, Plus, Trash2, X } from 'lucide-react';
 
 import { api } from '../../api.js';
+import { errKey } from '../../lib/err.js';
 import { formatNumber } from '../../lib/format.js';
 import { useI18n } from '../../lib/i18n.jsx';
 import { whLabel } from '../../lib/warehouse.js';
@@ -154,7 +155,7 @@ export default function StAssignPanel({ onClose, onDone }) {
       setTasks((prev) => prev.filter((row) => keyOf(row) !== key));
       onDone?.(res);
     } catch (err) {
-      setError(err?.message || t('stock.stk.fail'));
+      setError(t(errKey(err, 'stock.stk.fail')));
     } finally {
       setSaving('');
     }
