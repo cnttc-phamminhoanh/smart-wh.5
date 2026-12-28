@@ -16655,9 +16655,11 @@ button.pk-date:hover {
 .stk-up-table td.num,
 .stk-up-table th.num-head { text-align:right; }
 .stk-up-table tr.err td { background:#fff8f9; }
+.stk-up-table tr.warn td { background:#fffaf0; }
 .stk-res { display:inline-flex; align-items:center; gap:4px; font-size:11px; font-weight:800; }
 .stk-res.ok { color:var(--mint-ink); }
 .stk-res.err { color:var(--coral-ink); }
+.stk-res.warn { color:var(--amber-ink); }
 
 /* Xem trước khi tải file lên: tổng sẽ gán / sẽ gỡ / dòng lỗi */
 .stk-up-sum {
@@ -16673,6 +16675,7 @@ button.pk-date:hover {
 .stk-up-sum .add { padding:3px 9px; border-radius:999px; background:#e8f8f1; color:var(--mint-ink); }
 .stk-up-sum .del { padding:3px 9px; border-radius:999px; background:#ffeef1; color:var(--coral-ink); }
 .stk-up-sum .err { padding:3px 9px; border-radius:999px; background:#fdf6dc; color:var(--lemon-ink); }
+.stk-up-sum .warn { padding:3px 9px; border-radius:999px; background:var(--amber-soft); color:var(--amber-ink); }
 
 /* Cột "Kết quả" hiện lý do ngay trên từng dòng: cho xuống dòng thay vì kéo rộng bảng. */
 .stk-up-table td:last-child { white-space:normal; min-width:190px; max-width:330px; }
@@ -16776,6 +16779,7 @@ button.pk-date:hover {
 /* Cột "Thay đổi": xanh = gán vào ô, đỏ gạch = gỡ khỏi ô */
 .stk-up-diff { display:flex; flex-wrap:wrap; gap:4px; white-space:normal; }
 .stk-loc.add { background:#e8f8f1; color:#116b52; border-color:#bfe9d9; }
+.stk-loc.add.full { background:var(--amber-soft); color:var(--amber-ink); border-color:#f3d3a8; }
 .stk-loc.del {
   background:#ffeef1;
   color:#b34a5c;

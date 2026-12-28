@@ -1237,6 +1237,7 @@ const DICT = {
     'stock.up.preview': 'Xem trước thay đổi',
     'stock.up.cells': 'ô kệ',
     'stock.up.errRows': 'dòng lỗi',
+    'stock.up.warnRows': 'dòng cảnh báo',
     'stock.up.moreRows': 'Chỉ hiện {shown}/{n} dòng đầu — bấm Áp dụng vẫn ghi đủ {n} dòng.',
     'stock.groupNote': 'Nhóm mã hàng: {list}',
     /* Cửa "Thông báo" — gom 2 việc tồn kho vào một chỗ (2 tab) */
@@ -2500,6 +2501,7 @@ const DICT = {
     'stock.up.preview': 'Preview changes',
     'stock.up.cells': 'slots',
     'stock.up.errRows': 'invalid rows',
+    'stock.up.warnRows': 'warning rows',
     'stock.up.moreRows': 'Showing first {shown} of {n} rows — Apply still writes all {n}.',
     'stock.groupNote': 'Material groups: {list}',
     /* "Notifications" dialog — both stock jobs in one place (2 tabs) */
@@ -3764,6 +3766,7 @@ const DICT = {
     'stock.up.preview': '变更预览',
     'stock.up.cells': '个货位',
     'stock.up.errRows': '行错误',
+    'stock.up.warnRows': '行警告',
     'stock.up.moreRows': '仅显示前 {shown}/{n} 行 — 点「更新」仍会写入全部 {n} 行。',
     'stock.groupNote': '物料编码组：{list}',
     /* “通知”弹窗 — 两个库存待办集中在一处（两个标签） */
