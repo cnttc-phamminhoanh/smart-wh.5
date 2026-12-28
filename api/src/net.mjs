@@ -77,3 +77,20 @@ export const isLanRequest = (req) => {
 /** Có được dùng tài khoản khách ở request này không. */
 export const guestAllowed = (req) => config.guest.enabled
   && (!config.guest.lanOnly || isLanRequest(req));
+
+/**
+ * Request này có đến từ HTTPS không.
+ *
+ * Hai lối vào cùng một máy chủ:
+ *   - công khai: trình duyệt → Cloudflare (HTTPS) → cloudflared → nginx (http) → API;
+ *   - nội bộ:    trình duyệt → http://172.18.1.5:8084 → nginx → API.
+ * nginx luôn ghi X-Forwarded-Proto = http (nó chỉ thấy http), nên phải đọc thêm
+ * CF-Visitor do Cloudflare gắn mới biết người dùng thật sự đang dùng HTTPS.
+ */
+export const isHttpsRequest = (req) => {
+  const visitor = String(req.headers['cf-visitor'] ?? '');
+  if (visitor) return /"scheme"\s*:\s*"https"/i.test(visitor);
+  const proto = String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim().toLowerCase();
+  if (proto) return proto === 'https';
+  return Boolean(req.secure);
+};

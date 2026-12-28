@@ -10,6 +10,7 @@ import { apiRouter } from './routes.mjs';
 import { warmStock } from './dashboard-stock.mjs';
 import { startStockSync } from './stock-sync.mjs';
 import { demoStore } from './demo-store.mjs';
+import { isHttpsRequest } from './net.mjs';
 
 const app = express();
 
@@ -25,12 +26,13 @@ app.use(express.json({ limit: '1mb' }));
  * Giao diện tĩnh do nginx phục vụ nên phần header đầy đủ (CSP, HSTS…) nằm trong
  * deploy/nginx-smart-wh.conf; ở đây chỉ cần chống đoán kiểu file và chống nhúng.
  */
-app.use((_req, res, next) => {
+app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-  if (config.production && config.auth.secureCookie) {
+  /* HSTS chỉ có nghĩa với HTTPS; gửi cho lối http nội bộ là thừa. */
+  if (config.production && config.auth.secureCookie && isHttpsRequest(req)) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
   next();

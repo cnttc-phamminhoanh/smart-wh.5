@@ -3,11 +3,18 @@ import { Router } from 'express';
 
 import { config, useDatabase } from './config.mjs';
 import { currentDataMode } from './data-mode.mjs';
-import { guestAllowed } from './net.mjs';
+import { guestAllowed, isHttpsRequest } from './net.mjs';
 import { checkStoredPassword, getUserLang } from './user-store.mjs';
 import { authenticate, getLang, sessionUser, usersReady } from './users.mjs';
 
 const COOKIE_NAME = 'swh_auth';
+
+/**
+ * Cờ "Secure" của cookie phải theo TỪNG request, không theo cấu hình chung.
+ * Bật Secure mà người dùng vào bằng http nội bộ (172.18.1.5:8084) thì trình duyệt
+ * vứt cookie đi: đăng nhập báo thành công rồi bị đẩy ngay ra trang đăng nhập.
+ */
+const secureCookieFor = (req) => config.auth.secureCookie && isHttpsRequest(req);
 const MAX_AGE_SECONDS = Math.round(config.auth.ttlHours * 3600);
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_ATTEMPTS = 20;
@@ -202,7 +209,7 @@ export const requireAuth = async (req, res, next) => {
   try {
     const user = await currentSession(payload);
     if (!user) {
-      res.clearCookie(COOKIE_NAME, { path: '/' });
+      res.clearCookie(COOKIE_NAME, { path: '/', httpOnly: true, sameSite: 'lax', secure: secureCookieFor(req) });
       res.status(401).json({ error: { code: 'SESSION_ENDED', message: 'Phiên đăng nhập đã kết thúc' } });
       return;
     }
@@ -210,7 +217,7 @@ export const requireAuth = async (req, res, next) => {
     /* Cookie khách mang ra ngoài mạng nội bộ (chép cookie, mở bằng tên miền Internet)
        thì không dùng được: chặn ngay ở đây, không chỉ chặn lúc đăng nhập. */
     if (user.role === 'guest' && !guestAllowed(req)) {
-      res.clearCookie(COOKIE_NAME, { path: '/' });
+      res.clearCookie(COOKIE_NAME, { path: '/', httpOnly: true, sameSite: 'lax', secure: secureCookieFor(req) });
       res.status(403).json({
         error: {
           code: 'GUEST_LAN_ONLY',
@@ -304,7 +311,7 @@ authRouter.post('/login', async (req, res, next) => {
     res.cookie(COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: config.auth.secureCookie,
+      secure: secureCookieFor(req),
       maxAge: MAX_AGE_SECONDS * 1000,
       path: '/',
     });
@@ -342,7 +349,7 @@ authRouter.post('/login', async (req, res, next) => {
       res.cookie(COOKIE_NAME, token, {
         httpOnly: true,
         sameSite: 'lax',
-        secure: config.auth.secureCookie,
+        secure: secureCookieFor(req),
         maxAge: MAX_AGE_SECONDS * 1000,
         path: '/',
       });
@@ -378,7 +385,7 @@ authRouter.post('/login', async (req, res, next) => {
     res.cookie(COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: config.auth.secureCookie,
+      secure: secureCookieFor(req),
       maxAge: MAX_AGE_SECONDS * 1000,
       path: '/',
     });
@@ -398,7 +405,7 @@ authRouter.post('/logout', (req, res) => {
      không còn giá trị, thay vì sống tiếp tới lúc hết hạn. */
   if (payload?.jti) revokedTokens.set(payload.jti, payload.exp);
   if (payload?.uid) sessionCache.delete(payload.uid);
-  res.clearCookie(COOKIE_NAME, { path: '/' });
+  res.clearCookie(COOKIE_NAME, { path: '/', httpOnly: true, sameSite: 'lax', secure: secureCookieFor(req) });
   res.json({ ok: true });
 });
 
@@ -453,7 +460,7 @@ authRouter.post('/guest-login', (req, res) => {
   res.cookie(COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: config.auth.secureCookie,
+    secure: secureCookieFor(req),
     maxAge: MAX_AGE_SECONDS * 1000,
     path: '/',
   });
