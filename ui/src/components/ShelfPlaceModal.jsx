@@ -747,6 +747,25 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
     setNeed(next.length);
   };
 
+  /**
+   * Bỏ một ô cộng thêm của PO. Với 1 PO các ô thừa chính là các ô đã chọn nên
+   * bỏ chip là bỏ luôn ô khỏi danh sách; nhiều PO mới chỉ gỡ khỏi danh sách ô cộng thêm.
+   */
+  const removeExtraSlot = (index, loc) => {
+    setTouched(true);
+    if (isSingle) {
+      toggleSlot(loc);
+      return;
+    }
+    setExtraSlots((current) => {
+      const kept = (current[index] ?? []).filter((item) => item !== loc);
+      const copy = { ...current };
+      if (kept.length) copy[index] = kept;
+      else delete copy[index];
+      return copy;
+    });
+  };
+
   useEffect(() => {
     const el = mapRef.current;
     if (!el) return undefined;
@@ -774,8 +793,13 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
     });
   }, [items, picked, fixedLoc]);
 
+  /** Chỉ có 1 PO: mọi ô đã chọn đều dành cho PO này, tự chia số lượng ra hết các ô. */
+  const isSingle = items.length === 1;
+
   /** Mỗi PO dùng những ô nào: ô chính (dropdown) + các ô cộng thêm. */
   const locLists = useMemo(() => items.map((_, index) => {
+    /* 1 PO: dùng hết số ô đã chọn — không bắt người dùng thêm ô tay cho từng ô thừa. */
+    if (isSingle) return [...picked];
     const base = assignment[index];
     const baseLoc = base >= 0 ? picked[base] : null;
     const list = baseLoc ? [baseLoc] : [];
@@ -783,7 +807,7 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
       if (picked.includes(loc) && !list.includes(loc)) list.push(loc);
     });
     return list;
-  }), [items, assignment, picked, extraSlots]);
+  }), [items, assignment, picked, extraSlots, isSingle]);
 
   /**
    * Chia đều số lượng ĐẶT CỦA PO cho các ô của cùng một PO (điền sẵn để người dùng đổi nếu cần).
@@ -1416,16 +1440,7 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
                             <button
                               type="button"
                               aria-label={t('wh.remove')}
-                              onClick={() => {
-                                setTouched(true);
-                                setExtraSlots((current) => {
-                                  const kept = (current[index] ?? []).filter((item) => item !== extra);
-                                  const copy = { ...current };
-                                  if (kept.length) copy[index] = kept;
-                                  else delete copy[index];
-                                  return copy;
-                                });
-                              }}
+                              onClick={() => removeExtraSlot(index, extra)}
                             >
                               <X size={9} />
                             </button>
