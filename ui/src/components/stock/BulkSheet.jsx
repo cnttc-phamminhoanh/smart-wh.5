@@ -21,6 +21,7 @@ import {
   round2,
   splitLocs,
 } from '../../lib/stock-file.js';
+import { errKey } from '../../lib/err.js';
 import MatCode from '../MatCode.jsx';
 
 const HINT_KEY = 'stock.up.hint2';
@@ -250,7 +251,13 @@ export default function BulkSheet({ loadAll, onClose, onDone }) {
           next[index] = { ...line, status: 'done' };
           ok += 1;
         } catch (error) {
-          next[index] = { ...line, status: 'err', why: error?.message || t('stock.up.err.write') };
+          const mapped = errKey(error, 'stock.up.err.write');
+          next[index] = {
+            ...line,
+            status: 'err',
+            why: mapped,
+            whyArgs: mapped === 'stock.up.err.locUnknown' ? { wh: line.wh } : undefined,
+          };
           err += 1;
         }
         scheduleFlush();

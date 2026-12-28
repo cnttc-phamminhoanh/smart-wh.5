@@ -1,7 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  AlertOctagon, AlertTriangle, ArrowDownToLine, BellRing, CalendarDays, CheckCircle2, Clock,
+  AlertOctagon, AlertTriangle, ArrowDownToLine, BellRing, CalendarDays, CheckCircle2, ChevronDown,
+  Clock,
   ExternalLink, FileSpreadsheet, GripVertical, HelpCircle, Package, PackagePlus, RefreshCw, Search,
   Shirt, Timer, ToyBrick, Trash2, TrendingDown, Truck, Undo2, Wallet, Warehouse, Wrench, X,
 } from 'lucide-react';
@@ -26,6 +27,34 @@ const KPI_LIVE_IDS = ['empty', 'stock', 'early', 'aged', 'fail', 'incoming'];
 /* Thứ tự hiển thị các thẻ trên dashboard: "giao sớm" đứng trước "tổng giá trị tồn kho". */
 const KPI_ORDER = ['empty', 'early', 'stock', 'aged', 'fail', 'incoming'];
 
+/** Mã kho + tên kho theo ngôn ngữ đang dùng: mã đậm ở trên, tên nhỏ nhạt ở dưới.
+    Dùng chung cho cột "Kho" của bảng chi tiết và các dòng con xổ xuống theo kho. */
+const whText = (code, t) => {
+  const raw = String(code ?? '').trim();
+  if (!raw) return null;
+  const nameKey = `db.wh.${raw}`;
+  const subKey = `db.wh.${raw}sub`;
+  const name = t(nameKey);
+  const sub = t(subKey);
+  return {
+    code: raw,
+    name: name === nameKey ? '' : name,
+    sub: sub === subKey ? '' : sub,
+  };
+};
+
+const whCellNode = (code, t) => {
+  const info = whText(code, t);
+  if (!info) return <span className="db-muted">–</span>;
+  const line = [info.name, info.sub].filter(Boolean).join(' ');
+  return (
+    <span className="db-cell-whname" title={line ? `${info.code} - ${line}` : info.code}>
+      <b>{info.code}</b>
+      {line && <small>{line}</small>}
+    </span>
+  );
+};
+
 /** Cột của bảng chi tiết: mỗi thẻ có bộ cột riêng, đúng những gì nguồn dữ liệu của thẻ
     có thể trả về. Rộng cố định theo px để tiêu đề luôn nằm gọn 1 dòng, riêng cột
     "Mã & tên hàng" co giãn theo chỗ trống. Bảng tự cuộn ngang khi cửa sổ hẹp. */
@@ -34,6 +63,8 @@ const STOCK_KPI_COLUMNS = [
   { key: 'matLot', label: 'db.col.matLot', width: 176, code: true },
   { key: 'matType', label: 'db.col.matType', width: 96, wrap: true },
   { key: 'matNoName', label: 'db.col.matNoName', merged: true },
+  /* Kho đang giữ lô: mã trên, tên nhỏ bên dưới — cùng kiểu với bảng chi tiết tồn kho. */
+  { key: 'wh', label: 'db.col.wh', width: 96, whName: true },
   { key: 'whDate', label: 'db.col.poWh', width: 100, date: true },
   { key: 'days', label: 'db.col.days', width: 84, num: true },
   { key: 'qtyUnit', label: 'db.col.qty', width: 106, num: true, center: true },
@@ -179,7 +210,7 @@ const DETAIL_COLUMNS = {
 const STOCK_COLUMNS_ERP = [
   { key: 'info', label: 'db.col.info', width: '18%', info: true, lot: true },
   { key: 'matNoName', label: 'db.col.matNoName', width: '13%', merged: true },
-  /* Cột Kho: chỉ hiện tên kho theo ngôn ngữ đang dùng (mã 101/122 để trong tooltip). */
+  /* Cột Kho: mã kho ở dòng trên, tên kho (theo ngôn ngữ đang dùng) ở dòng dưới. */
   { key: 'wh', label: 'db.col.wh', width: '10.5%', whName: true },
   /* Gộp "Ngày nhập kho" và "Ngày tồn": ngày ở dòng trên, số ngày tồn ở dòng dưới. */
   { key: 'poWhDate', label: 'db.col.poWhDays', width: '13.5%', date: true, age: true, title: 'db.col.poWhDaysFull' },
@@ -348,20 +379,7 @@ function DetailTable({ type, month, onClearMonth, year, onClearYear, matGroup = 
     if (col.num) return value === null || value === undefined ? '–' : formatNumber(value);
     /* Cột Kho: hiện mã kho (101 / 122 / 154) ở dòng trên, tên kho ở dòng dưới.
        Bản cũ chỉ hiện tên nên người xem tìm mã 154 không thấy, dù hàng kho 154 vẫn có trong bảng. */
-    if (col.whName) {
-      if (!value) return <span className="db-muted">–</span>;
-      const known = WH_CODES.includes(String(value));
-      const name = known ? t(`db.wh.${value}`) : '';
-      /* Tên dài (NPL dự trữ / Fail WH) để tự xuống 2 dòng thay vì ngắt giữa từ. */
-      const sub = known ? t(`db.wh.${value}sub`) : '';
-      const subText = sub && sub !== `db.wh.${value}sub` ? sub : '';
-      return (
-        <span className="db-cell-whname" title={`${value}${name ? ` - ${name}` : ''}`}>
-          <b>{value}</b>
-          {(name || subText) && <small>{[name, subText].filter(Boolean).join(' ')}</small>}
-        </span>
-      );
-    }
+    if (col.whName) return whCellNode(value, t);
     /* Ghi chú của bộ phận kinh doanh: nhãn vàng nhạt, cắt đuôi bằng dấu …, rê chuột xem đầy đủ. */
     if (col.note) {
       const text = String(value ?? '').replace(/\s+/g, ' ').trim();
@@ -757,6 +775,33 @@ function StockChart({ panel, pick, onPick }) {
   const cellAt = useMemo(() => new Map(
     (panel?.cells ?? []).map((cell) => [`${cell.mat}|${cell.bucket}|${cell.year}`, cell]),
   ), [panel]);
+  /* Từng kho của một dòng mã M trong một mức tuổi tồn — để xổ xuống xem hàng nằm kho nào. */
+  const whAt = useMemo(() => {
+    const map = new Map();
+    (panel?.whCells ?? []).forEach((cell) => {
+      const key = `${cell.mat}|${cell.bucket}`;
+      map.set(key, [...(map.get(key) ?? []), cell]);
+    });
+    return map;
+  }, [panel]);
+  /* Danh sách kho của từng dòng M mở sẵn khi biểu đồ hiện; chỉ dòng nào người dùng bấm
+     thu gọn mới được đưa vào đây. Để tập "đã đóng" thay vì "đã mở" thì dữ liệu kho nạp
+     chậm sau cũng tự mở đúng mặc định mà không cần biết khoá trước. */
+  const [closedWh, setClosedWh] = useState(() => new Set());
+  const toggleWh = (key) => setClosedWh((prev) => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return next;
+  });
+  /* Các dòng đang xem mà mã nằm từ 2 kho — nút "xem chi tiết" mở/thu gọn cả loạt. */
+  const expandables = useMemo(() => buckets.flatMap((bucket) => section.mats
+    .map((mat) => `${mat}|${bucket.key}`)
+    .filter((key) => (whAt.get(key)?.length ?? 0) > 1)), [buckets, section, whAt]);
+  const allOpen = expandables.length > 0 && expandables.every((key) => !closedWh.has(key));
+  const toggleAllWh = () => setClosedWh(allOpen
+    ? new Set([...closedWh, ...expandables])
+    : new Set([...closedWh].filter((key) => !expandables.includes(key))));
 
   /* Một ô trên thẻ gộp các năm nhập kho lại thành một con số, kèm số lô cho thẻ nhỏ. */
   const amountAt = (mat, bucketKey) => round2(years
@@ -842,6 +887,19 @@ function StockChart({ panel, pick, onPick }) {
             </button>
           ))}
         </div>
+        {/* Xem chi tiết theo kho cho MỌI dòng M đang xem (chỉ dòng nằm từ 2 kho) — để cuối dòng
+            tiêu đề như một hành động phụ, không tranh chỗ với chip lọc và hai nút chuyển nhóm. */}
+        {expandables.length > 0 && (
+          <button
+            type="button"
+            className="db-stock-expall"
+            data-on={allOpen ? 'true' : undefined}
+            onClick={toggleAllWh}
+          >
+            <span>{allOpen ? t('db.stock.whAllClose') : t('db.stock.whAllOpen')}</span>
+            <ChevronDown size={10} strokeWidth={3} />
+          </button>
+        )}
       </header>
 
       <div className="db-stock-grid">
@@ -877,24 +935,74 @@ function StockChart({ panel, pick, onPick }) {
               {section.mats.map((mat) => {
                 const amount = amountAt(mat, bucket.key);
                 const on = pick.mat === mat && pick.bucket === bucket.key && !pick.year;
+                const rowKey = `${mat}|${bucket.key}`;
+                const whList = whAt.get(rowKey) ?? [];
+                const open = !closedWh.has(rowKey);
+                /* Một kho thì ghi luôn tên kho trên dòng M; nhiều kho thì xổ xuống từng dòng. */
+                const onlyInfo = whList.length === 1 ? whText(whList[0].st, t) : null;
+                const onlyText = onlyInfo ? [onlyInfo.name, onlyInfo.sub].filter(Boolean).join(' ') : '';
                 return (
-                  <button
-                    type="button"
-                    className="db-stock-mrow"
-                    key={mat}
-                    data-on={on ? 'true' : undefined}
-                    data-zero={amount ? undefined : 'true'}
-                    onClick={() => onPick(on
-                      ? { mat: '', bucket: '', year: '' }
-                      : { mat, bucket: bucket.key, year: '' })}
-                    onMouseEnter={(event) => place(event, matTip(mat, bucket))}
-                    onMouseMove={move}
-                    onMouseLeave={() => setTip(null)}
-                    onBlur={() => setTip(null)}
-                  >
-                    <span className="db-stock-mat">{mat}</span>
-                    <b>{amount ? formatUsd(amount) : '–'}</b>
-                  </button>
+                  <div className="db-stock-mblock" key={mat} data-zero={amount ? undefined : 'true'}>
+                    <div className="db-stock-mrowwrap">
+                      <button
+                        type="button"
+                        className="db-stock-mrow"
+                        data-on={on ? 'true' : undefined}
+                        onClick={() => onPick(on
+                          ? { mat: '', bucket: '', year: '' }
+                          : { mat, bucket: bucket.key, year: '' })}
+                        onMouseEnter={(event) => place(event, matTip(mat, bucket))}
+                        onMouseMove={move}
+                        onMouseLeave={() => setTip(null)}
+                        onBlur={() => setTip(null)}
+                      >
+                        {/* Số lô của đúng mã này: huy hiệu nhỏ nằm ở góc trên bên phải mã M. */}
+                        <span className="db-stock-matbox">
+                          <span className="db-stock-mat">{mat}</span>
+                          {lotsAt(mat, bucket.key) > 0 && (
+                            <em
+                              className="db-stock-mlots"
+                              title={`${formatNumber(lotsAt(mat, bucket.key))} ${t('db.unit.lot')}`}
+                            >
+                              {formatNumber(lotsAt(mat, bucket.key))}
+                            </em>
+                          )}
+                        </span>
+                        {onlyText && <small className="db-stock-matwh">{onlyText}</small>}
+                        <b>{amount ? formatUsd(amount) : '–'}</b>
+                      </button>
+                      {whList.length > 1 && (
+                        <button
+                          type="button"
+                          className="db-stock-mexp"
+                          data-on={open ? 'true' : undefined}
+                          aria-expanded={open}
+                          title={t('db.stock.whOpen')}
+                          onClick={() => toggleWh(rowKey)}
+                        >
+                          <ChevronDown size={10} strokeWidth={3} />
+                        </button>
+                      )}
+                    </div>
+                    {open && whList.length > 1 && (
+                      <ul className="db-stock-whlist">
+                        {whList.map((cell) => {
+                          const info = whText(cell.st, t);
+                          const name = info ? [info.name, info.sub].filter(Boolean).join(' ') : '';
+                          return (
+                            <li className="db-stock-whrow" key={cell.st}>
+                              <span className="db-stock-whcode">{cell.st}</span>
+                              {name && <small className="db-stock-whname">{name}</small>}
+                              <em className="db-stock-whlots">
+                                {formatNumber(cell.lots)} {t('db.unit.lot')}
+                              </em>
+                              <b>{formatUsd(cell.amount)}</b>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
                 );
               })}
             </article>
@@ -1066,6 +1174,8 @@ function KpiDetailPanel({ kind, onClose }) {
       );
     }
     if (col.money) return <b className="db-kpi-amt">{formatUsd(value)}</b>;
+    /* Kho đang giữ lô: mã trên, tên nhỏ bên dưới (giống bảng chi tiết tồn kho). */
+    if (col.whName) return whCellNode(value, t);
     if (col.date) {
       if (!value) return '–';
       /* Lô chưa có phiếu nhận: ngày lấy từ sổ tồn, đánh dấu * cho rõ nguồn. */

@@ -211,6 +211,8 @@ const stockMatOf = (matNo) => {
  */
 const stockPanelOf = (rows) => {
   const cells = new Map();
+  /* Tách tiếp theo kho đang giữ lô — giao diện xổ xuống dưới từng dòng mã M (mã · tên kho). */
+  const whCells = new Map();
   const years = new Set();
   let rawTotal = 0;
   rows.forEach((row) => {
@@ -227,6 +229,14 @@ const stockPanelOf = (rows) => {
     cell.lots += 1;
     cell.amount += money;
     cells.set(key, cell);
+    const st = String(row.wh ?? '').trim();
+    if (st && mat !== 'other') {
+      const whKey = `${mat}|${bucket}|${st}`;
+      const whCell = whCells.get(whKey) ?? { mat, bucket, st, lots: 0, amount: 0 };
+      whCell.lots += 1;
+      whCell.amount += money;
+      whCells.set(whKey, whCell);
+    }
   });
 
   const rounded = [...cells.values()]
@@ -273,11 +283,37 @@ const stockPanelOf = (rows) => {
     }
   }
 
+  /* Tổng theo (mã M × mức tuổi) đã làm tròn — mốc để các dòng con theo kho cộng lại khớp
+     đúng số đang hiện trên dòng mã M, không lệch vài xu. */
+  const pairAt = new Map();
+  rounded.forEach((cell) => {
+    const key = `${cell.mat}|${cell.bucket}`;
+    pairAt.set(key, round2((pairAt.get(key) ?? 0) + cell.amount));
+  });
+  const whList = [...whCells.values()].map((cell) => ({ ...cell, amount: round2(cell.amount) }));
+  const whByPair = new Map();
+  whList.forEach((cell) => {
+    const key = `${cell.mat}|${cell.bucket}`;
+    whByPair.set(key, [...(whByPair.get(key) ?? []), cell]);
+  });
+  whByPair.forEach((list, key) => {
+    const gap = round2((pairAt.get(key) ?? 0) - list.reduce((sum, cell) => sum + cell.amount, 0));
+    if (!gap) return;
+    const biggest = [...list].sort((a, b) => b.amount - a.amount)[0];
+    biggest.amount = round2(biggest.amount + gap);
+  });
+  const matRank = (mat) => (STOCK_MAT_KEYS.includes(mat) ? STOCK_MAT_KEYS.indexOf(mat) : STOCK_MAT_KEYS.length);
+  whList.sort((a, b) => (matRank(a.mat) - matRank(b.mat))
+    || (STOCK_STATUS_KEYS.indexOf(a.bucket) - STOCK_STATUS_KEYS.indexOf(b.bucket))
+    || (a.st < b.st ? -1 : a.st > b.st ? 1 : 0));
+
   return {
     mats,
     buckets,
     years: [...years].sort((a, b) => b - a),
     cells: rounded,
+    /* Từng dòng mã M xổ xuống theo kho: 1 dòng = 1 kho của mã M trong mức tuổi tồn đó. */
+    whCells: whList,
     /* "other" = mã ngoài M1–M6. Tổng biểu đồ = amount (M1–M6) + other.amount, đúng bằng
        tổng tiền của bảng chi tiết, người dùng cộng tay không thấy lệch. */
     other,
@@ -467,6 +503,8 @@ const loadStockLots = async (timeoutMs) => {
     matType: row.matType,
     matNo: row.matNo,
     matName: row.matName,
+    /* Kho đang giữ lô (101 / 122 / 154) — bảng chi tiết hiện cột Kho, biểu đồ tách theo kho. */
+    wh: String(row.wh ?? '').trim(),
     whDate: row.poWhDate,
     /* Năm nhập kho — dùng để tách từng năm trong biểu đồ tồn kho. */
     year: Number(String(row.poWhDate ?? '').slice(0, 4)) || 0,
