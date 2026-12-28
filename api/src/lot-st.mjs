@@ -1,4 +1,6 @@
 import { biQuery, query } from './db.mjs';
+import { sqlData } from './data-mode.mjs';
+import { demoStore } from './demo-store.mjs';
 
 /**
  * "Hàng đã lên kệ nhưng chưa rõ kho".
@@ -76,6 +78,13 @@ const biLotsOf = async (pairs) => {
  * Lô nào BI không còn tồn (đã xuất hết) thì không đưa vào danh sách.
  */
 export const listStTasks = async () => {
+  /* Chế độ dữ liệu mẫu: trả danh sách trong file mẫu, không truy vấn BI/bảng thật. */
+  if (!sqlData()) {
+    const list = Array.isArray(demoStore.allStockTasks()?.st)
+      ? demoStore.allStockTasks().st
+      : [];
+    return { items: list, total: list.length };
+  }
   const rows = await query(`
     SELECT w.mat_no, w.mat_name, w.made_lot, w.unit, w.warehouse, w.loc, w.qty
     FROM swh.wh_placements w
@@ -135,6 +144,7 @@ export const listStTasks = async () => {
  * `picks` = [{ loc, st, qty }] — một ô có thể có nhiều dòng kho.
  */
 export const resolveStTask = async ({ mat = '', lot = '', picks = [], by = '' } = {}) => {
+  if (!sqlData()) throw httpError(503, 'DEMO', 'Chế độ dữ liệu mẫu — không ghi vào dữ liệu thật');
   const matNo = clip(mat, 120);
   const madeLot = clip(lot, 100);
   if (!matNo || !madeLot) throw httpError(400, 'BAD_KEY', 'Thiếu mã hàng hoặc lô');

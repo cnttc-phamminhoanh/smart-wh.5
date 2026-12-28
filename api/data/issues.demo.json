@@ -1,0 +1,261 @@
+{
+  "sheets": [
+    {
+      "sheet_no": "WLAGI26122801",
+      "status": "new",
+      "notified_at": "2026-12-28T01:30:00.000Z",
+      "seen_at": null,
+      "acted_by": null,
+      "acted_at": null,
+      "note": "",
+      "sheet_date": "2026-12-28",
+      "rem": "已下达 2026-12-28 01:25",
+      "mo_no": "MO261228014",
+      "create_user": "14596",
+      "created_by_name": "Phạm Minh Oanh",
+      "line_count": 3,
+      "mat_count": 2,
+      "mat_first": "M11201C00144",
+      "lot_count": 2,
+      "lot_first": "261019010-1-C0",
+      "qty_sum": 3700,
+      "unit_first": "PCS",
+      "unit_count": 1
+    },
+    {
+      "sheet_no": "WLAGI26122802",
+      "status": "seen",
+      "notified_at": "2026-12-28T00:48:00.000Z",
+      "seen_at": "2026-12-28T02:10:00.000Z",
+      "acted_by": null,
+      "acted_at": null,
+      "note": "Đang chờ kiểm kệ",
+      "sheet_date": "2026-12-28",
+      "rem": "已下达 2026-12-28 00:40",
+      "mo_no": "MO261228015",
+      "create_user": "14596",
+      "created_by_name": "Phạm Minh Oanh",
+      "line_count": 2,
+      "mat_count": 2,
+      "mat_first": "M11201W00262",
+      "lot_count": 2,
+      "lot_first": "261224003-1-W0",
+      "qty_sum": 5180,
+      "unit_first": "YD",
+      "unit_count": 1
+    },
+    {
+      "sheet_no": "WLAGI26122709",
+      "status": "approved",
+      "notified_at": "2026-12-27T09:12:00.000Z",
+      "seen_at": "2026-12-27T09:40:00.000Z",
+      "acted_by": "14596",
+      "acted_at": "2026-12-27T10:05:00.000Z",
+      "note": "Đã phát đủ",
+      "sheet_date": "2026-12-27",
+      "rem": "已下达 2026-12-27 09:05",
+      "mo_no": "MO261227011",
+      "create_user": "14596",
+      "created_by_name": "Phạm Minh Oanh",
+      "line_count": 2,
+      "mat_count": 1,
+      "mat_first": "M11101L00022",
+      "lot_count": 1,
+      "lot_first": "261112026-2-L0",
+      "qty_sum": 1130,
+      "unit_first": "SET",
+      "unit_count": 1
+    }
+  ],
+  "details": {
+    "WLAGI26122801": {
+      "header": {
+        "sheet_no": "WLAGI26122801",
+        "sheet_type": "OUT",
+        "sheet_date": "2026-12-28",
+        "rem": "已下达 2026-12-28 01:25",
+        "sheet_sta": "0",
+        "create_user": "14596",
+        "created_by_name": "Phạm Minh Oanh",
+        "def01": "",
+        "def02": "",
+        "def03": "已打印",
+        "def04": "MO261228014",
+        "def05": "",
+        "st_no": ""
+      },
+      "lines": [
+        {
+          "sheet_id": "1",
+          "goods_no": "M11201H00546",
+          "goods_name": "1x1 Silky Lightweight RIB RI10451 PRINT-CAR-SU27-ALL-NFA1007A-100C185G-66 inch cuttable width",
+          "unit_no": "PCS",
+          "unit_rate": 0.8,
+          "qty": 754,
+          "made_lot": "261222007-1-B0",
+          "st_no": "122",
+          "def01": "",
+          "def02": "",
+          "def03": "",
+          "mo_no": "MO261228014",
+          "project_no": "26-0180-A26-089"
+        },
+        {
+          "sheet_id": "2",
+          "goods_no": "M11201H00546",
+          "goods_name": "1x1 Silky Lightweight RIB RI10451 PRINT-CAR-SU27-ALL-NFA1007A-100C185G-66 inch cuttable width",
+          "unit_no": "PCS",
+          "unit_rate": 0.8,
+          "qty": 1096,
+          "made_lot": "261222007-1-B0",
+          "st_no": "122",
+          "def01": "",
+          "def02": "",
+          "def03": "",
+          "mo_no": "MO261228014",
+          "project_no": "26-0180-A26-089"
+        },
+        {
+          "sheet_id": "3",
+          "goods_no": "M11201C00144",
+          "goods_name": "1x1 Non FR Polyester RIB Regular Finish RI10333 BR91119 Jute-100P230G-65 inch cuttable width",
+          "unit_no": "PCS",
+          "unit_rate": 0.4,
+          "qty": 1850,
+          "made_lot": "261019010-1-C0",
+          "st_no": "122",
+          "def01": "",
+          "def02": "",
+          "def03": "",
+          "mo_no": "MO261228014",
+          "project_no": "26-0180-A26-089"
+        }
+      ],
+      "notice": {
+        "sheet_no": "WLAGI26122801",
+        "status": "new",
+        "notified_at": "2026-12-28T01:30:00.000Z",
+        "seen_at": null,
+        "acted_by": null,
+        "acted_at": null,
+        "note": ""
+      }
+    },
+    "WLAGI26122802": {
+      "header": {
+        "sheet_no": "WLAGI26122802",
+        "sheet_type": "OUT",
+        "sheet_date": "2026-12-28",
+        "rem": "已下达 2026-12-28 00:40",
+        "sheet_sta": "0",
+        "create_user": "14596",
+        "created_by_name": "Phạm Minh Oanh",
+        "def01": "",
+        "def02": "",
+        "def03": "已打印",
+        "def04": "MO261228015",
+        "def05": "",
+        "st_no": ""
+      },
+      "lines": [
+        {
+          "sheet_id": "1",
+          "goods_no": "M11201W00262",
+          "goods_name": "1x1 Silky Lightweight RIB RI10451 WH190750 Classic Ivory -100C185G-66 inch cuttable width",
+          "unit_no": "YD",
+          "unit_rate": 1.8,
+          "qty": 2078,
+          "made_lot": "261224003-1-W0",
+          "st_no": "154",
+          "def01": "",
+          "def02": "",
+          "def03": "",
+          "mo_no": "MO261228015",
+          "project_no": "26-0143-Cloud"
+        },
+        {
+          "sheet_id": "2",
+          "goods_no": "M11201W00262",
+          "goods_name": "1x1 Silky Lightweight RIB RI10451 WH190750 Classic Ivory -100C185G-66 inch cuttable width",
+          "unit_no": "YD",
+          "unit_rate": 1.8,
+          "qty": 3102,
+          "made_lot": "261224003-1-W0",
+          "st_no": "154",
+          "def01": "",
+          "def02": "",
+          "def03": "",
+          "mo_no": "MO261228015",
+          "project_no": "26-0143-Cloud"
+        }
+      ],
+      "notice": {
+        "sheet_no": "WLAGI26122802",
+        "status": "seen",
+        "notified_at": "2026-12-28T00:48:00.000Z",
+        "seen_at": "2026-12-28T02:10:00.000Z",
+        "acted_by": null,
+        "acted_at": null,
+        "note": "Đang chờ kiểm kệ"
+      }
+    },
+    "WLAGI26122709": {
+      "header": {
+        "sheet_no": "WLAGI26122709",
+        "sheet_type": "OUT",
+        "sheet_date": "2026-12-27",
+        "rem": "已下达 2026-12-27 09:05",
+        "sheet_sta": "1",
+        "create_user": "14596",
+        "created_by_name": "Phạm Minh Oanh",
+        "def01": "",
+        "def02": "",
+        "def03": "已打印",
+        "def04": "MO261227011",
+        "def05": "",
+        "st_no": ""
+      },
+      "lines": [
+        {
+          "sheet_id": "1",
+          "goods_no": "M11101L00022",
+          "goods_name": "SNP Terry TE10480 Regular Finish BL104315 Chambray Shirt-82C18P245G-64inch cuttable width",
+          "unit_no": "SET",
+          "unit_rate": 6.0,
+          "qty": 154,
+          "made_lot": "261112026-2-L0",
+          "st_no": "101",
+          "def01": "",
+          "def02": "",
+          "def03": "",
+          "mo_no": "MO261227011",
+          "project_no": "9V8382102"
+        },
+        {
+          "sheet_id": "2",
+          "goods_no": "M11101L00022",
+          "goods_name": "SNP Terry TE10480 Regular Finish BL104315 Chambray Shirt-82C18P245G-64inch cuttable width",
+          "unit_no": "SET",
+          "unit_rate": 6.0,
+          "qty": 976,
+          "made_lot": "261112026-2-L0",
+          "st_no": "101",
+          "def01": "",
+          "def02": "",
+          "def03": "",
+          "mo_no": "MO261227011",
+          "project_no": "9V8382102"
+        }
+      ],
+      "notice": {
+        "sheet_no": "WLAGI26122709",
+        "status": "approved",
+        "notified_at": "2026-12-27T09:12:00.000Z",
+        "seen_at": "2026-12-27T09:40:00.000Z",
+        "acted_by": "14596",
+        "acted_at": "2026-12-27T10:05:00.000Z",
+        "note": "Đã phát đủ"
+      }
+    }
+  }
+}

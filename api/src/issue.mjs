@@ -1,4 +1,6 @@
 import { query } from './db.mjs';
+import { sqlData } from './data-mode.mjs';
+import { demoStore } from './demo-store.mjs';
 
 /**
  * Phiếu phát liệu (issue order) do PMC tạo bên ERP: bảng dbo.scm_out1 (đầu phiếu)
@@ -37,6 +39,7 @@ const keyOf = (sheetNo) => String(sheetNo ?? '').trim();
  * Đồng bộ phiếu mới: lấy các phiếu đã ra lệnh, đã in nhưng chưa duyệt mà ứng dụng chưa biết.
  */
 export const syncIssueNotices = async ({ force = false } = {}) => {
+  if (!sqlData()) return { skipped: true, added: 0 };
   const now = Date.now();
   if (!force && now - lastSync < SYNC_GAP_MS) return { skipped: true, added: 0 };
   lastSync = now;
@@ -92,6 +95,16 @@ export const syncIssueNotices = async ({ force = false } = {}) => {
 
 /** Đếm nhanh cho huy hiệu trên tab (chỉ phiếu đã in + chưa duyệt, giống danh sách). */
 export const issueSummary = async () => {
+  /* Chế độ dữ liệu mẫu: đếm theo trạng thái trong file mẫu, không truy vấn ERP. */
+  if (!sqlData()) {
+    const sheets = Array.isArray(demoStore.allIssues()?.sheets) ? demoStore.allIssues().sheets : [];
+    return {
+      new: sheets.filter((item) => item.status === 'new').length,
+      seen: sheets.filter((item) => item.status === 'seen').length,
+      approved: sheets.filter((item) => item.status === 'approved').length,
+      rejected: sheets.filter((item) => item.status === 'rejected').length,
+    };
+  }
   const rows = await query(`
     SELECT
       SUM(CASE WHEN n.status = 'new' THEN 1 ELSE 0 END) AS fresh,
@@ -123,6 +136,23 @@ export const listIssues = async ({
   const take = Math.min(Math.max(Number(pageSize) || 20, 1), 200);
   const current = Math.max(Number(page) || 1, 1);
   const skip = (current - 1) * take;
+
+  if (!sqlData()) {
+    let sheets = Array.isArray(demoStore.allIssues()?.sheets) ? demoStore.allIssues().sheets : [];
+    if (wantStatus) sheets = sheets.filter((item) => item.status === wantStatus);
+    if (term) {
+      const needle = term.toLowerCase();
+      sheets = sheets.filter((item) => [item.sheet_no, item.mat_first, item.lot_first]
+        .some((field) => String(field ?? '').toLowerCase().includes(needle)));
+    }
+    return {
+      rows: sheets.slice(skip, skip + take),
+      total: sheets.length,
+      page: current,
+      pageSize: take,
+    };
+  }
+
   const params = {
     q: term ? `%${term}%` : '',
     status: wantStatus,
@@ -209,6 +239,10 @@ export const listIssues = async ({
 export const issueDetail = async (sheetNo) => {
   const no = keyOf(sheetNo);
   if (!no) return null;
+  if (!sqlData()) {
+    const detail = demoStore.allIssues()?.details?.[no];
+    return detail ? { header: detail.header, lines: detail.lines, notice: detail.notice } : null;
+  }
   const head = await query(`
     SELECT h.sheet_no, h.sheet_type, h.sheet_date, h.rem, h.sheet_sta, h.create_user,
            e.emp_name AS created_by_name,
@@ -253,6 +287,7 @@ export const issueDetail = async (sheetNo) => {
 
 /** Quản kho mở phiếu: đánh dấu đã xem (chỉ đổi khi còn 'new'). */
 export const markIssueSeen = async (sheetNo) => {
+  if (!sqlData()) return 0;
   const no = keyOf(sheetNo);
   if (!no) return 0;
   const rows = await query(`
@@ -273,6 +308,12 @@ export const approveIssue = async ({ sheetNo, username, note = '' }) => {
   if (!no) {
     const error = new Error('Thiếu số phiếu.');
     error.status = 400;
+    throw error;
+  }
+  if (!sqlData()) {
+    const error = new Error('Chế độ dữ liệu mẫu — không ghi vào dữ liệu thật');
+    error.status = 503;
+    error.code = 'DEMO';
     throw error;
   }
   const current = await query(`

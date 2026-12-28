@@ -1,4 +1,6 @@
 import { query } from './db.mjs';
+import { sqlData } from './data-mode.mjs';
+import { demoStore } from './demo-store.mjs';
 
 /**
  * "Chờ chọn ô kệ để trừ tồn".
@@ -77,6 +79,13 @@ const selectOpenTasks = () => query(`
 
 /** Danh sách việc đang chờ (mới nhất trước) + số ô phải chọn. */
 export const listDeductTasks = async () => {
+  /* Chế độ dữ liệu mẫu: trả danh sách trong file mẫu, không truy vấn bảng thật. */
+  if (!sqlData()) {
+    const list = Array.isArray(demoStore.allStockTasks()?.deduct)
+      ? demoStore.allStockTasks().deduct
+      : [];
+    return { items: list, total: list.length };
+  }
   const rows = await selectOpenTasks();
   const items = rows.map(mapTask);
   return { items, total: items.length };
@@ -150,6 +159,7 @@ export const saveDeductTask = async ({
  * `picks` = [{ loc, qty }]; tổng phải bằng `need` của việc.
  */
 export const resolveDeductTask = async ({ id, picks = [], by = '' } = {}) => {
+  if (!sqlData()) throw httpError(503, 'DEMO', 'Chế độ dữ liệu mẫu — không ghi vào dữ liệu thật');
   const taskId = Number(id);
   if (!Number.isFinite(taskId) || taskId <= 0) throw httpError(400, 'BAD_ID', 'Thiếu mã việc');
 
