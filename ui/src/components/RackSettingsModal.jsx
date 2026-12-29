@@ -9,17 +9,28 @@ import { warehouseLabel } from '../lib/warehouse.js';
  * "Dãy kệ tôi quản lý" — chọn những dãy kệ (A1, B3, D7…) mình phụ trách.
  * Khi xếp PO lên kệ, hệ thống dựa vào danh sách này để gợi ý ô trống trước.
  */
+/**
+ * Sơ đồ kho chỉ đổi khi có người sửa cấu hình, nên giữ lại kết quả lần tải trước.
+ * Nhờ vậy mỗi lần mở hộp cấu hình, danh sách dãy kệ hiện ra NGAY, không còn cảnh
+ * "Đang tải…" rồi lưới dãy kệ mới bật vào làm giao diện nhấp nháy/giật.
+ */
+let rackCache = null;
+
 export default function RackSettingsModal({ racks: current, onSave, onClose }) {
   const { t, lang } = useI18n();
-  const [data, setData] = useState(null);
+  const [data, setData] = useState(() => rackCache);
   const [selected, setSelected] = useState(() => [...current]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    /* Đã có sẵn dữ liệu cũ: vẫn tải lại cho chắc, nhưng không xoá trắng màn hình. */
     const controller = new AbortController();
     api.warehouseF3(controller.signal)
-      .then((result) => setData(result))
+      .then((result) => {
+        rackCache = result;
+        setData(result);
+      })
       .catch((err) => {
         if (err.name !== 'AbortError') setError(err.message);
       });

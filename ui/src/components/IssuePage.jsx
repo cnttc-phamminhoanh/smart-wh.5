@@ -361,17 +361,20 @@ export default function IssuePage({ active = true }) {
               </tr>
             </thead>
             <tbody>
-              {/* Đang tải bộ lọc mới: hiện ô chờ, KHÔNG hiện "không có phiếu" rồi vài
-                  giây sau mới đổ danh sách vào — đó là lúc danh sách trông bị giật. */}
-              {pending && rows.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="table-empty">
-                    <Loader2 size={16} className="spin" />
-                    {' '}
-                    {t('issue.loading')}
-                  </td>
+              {/* Đang tải bộ lọc mới: hiện vài dòng chờ đúng chiều cao dòng thật, KHÔNG hiện
+                  "không có phiếu" rồi vài giây sau mới đổ danh sách vào — đó là lúc danh sách
+                  trông bị giật. Cũng không dùng một ô xoay tròn ở góc trái (nhìn thô, hay bị cắt). */}
+              {pending && rows.length === 0 && Array.from({ length: 6 }).map((_, i) => (
+                <tr className="issue-sk-row" key={`sk-${i}`} aria-hidden="true">
+                  <td><span className="sk-bar" style={{ width: `${72 - i * 4}%` }} /></td>
+                  <td><span className="sk-bar" style={{ width: '58%' }} /></td>
+                  <td><span className="sk-bar" style={{ width: '82%' }} /></td>
+                  <td><span className="sk-bar" style={{ width: '64%' }} /></td>
+                  <td><span className="sk-bar" style={{ width: '48%' }} /></td>
+                  <td><span className="sk-bar" style={{ width: '70%' }} /></td>
+                  <td><span className="sk-bar is-pill" style={{ width: '64%' }} /></td>
                 </tr>
-              )}
+              ))}
               {!pending && rows.length === 0 && (
                 <tr>
                   <td colSpan={7}>

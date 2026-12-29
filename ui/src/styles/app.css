@@ -18980,3 +18980,117 @@ input[type="search"]{ -webkit-appearance:none; appearance:none; }
   }
 }
 
+
+/* ═══════════ 2026-12-29 · Lô sửa giao diện trên điện thoại ═══════════
+   1) Ô lọc Loại NPL gọn lại, không bị cắt giữa chữ.
+   2) Thẻ tồn kho: số tiền mọi dòng mã M canh cùng một mép phải.
+   3) Biểu đồ "số lô giao sớm" và 4) hộp "hàng lỗi chưa xử lý": mỗi khối một cột.
+   5) Bảng phiếu phát liệu có dòng chờ cao bằng dòng thật (hết giật khi đổi tab).
+   6) Hộp cấu hình nhóm & dãy kệ vừa màn hình điện thoại.
+   7) Quản lý tài khoản: tên canh trái, "đăng nhập cuối" nhỏ lại.
+   8) Hộp thông tin ô kệ trên sơ đồ kho. */
+
+/* --- 1. Ô lọc Loại NPL trong danh sách PO --- */
+@media (max-width:560px) {
+  .filter-card { padding:8px 10px 7px; }
+  .filter-row { gap:8px; }
+  .search-wrap { flex:1 1 100%; min-width:0; }
+  .search-box { height:36px; padding:0 4px 0 10px; }
+  .search-input, .search-input::placeholder { font-size:12px; letter-spacing:-.01em; }
+}
+
+/* --- 2. Thẻ tồn kho: dòng nào cũng chừa đúng 14px cho nút mũi tên,
+   nên số tiền của dòng có xổ kho và dòng không xổ thẳng hàng với nhau. --- */
+.db-stock-mrowwrap { position:relative; padding-right:14px; }
+.db-stock-mexp { position:absolute; right:0; top:0; bottom:0; width:12px; }
+
+/* --- 3. Biểu đồ số lô giao sớm (M1–M6 × mức sớm) trên điện thoại --- */
+@media (max-width:560px) {
+  .db-early { padding:10px 10px 9px; gap:7px; }
+  .db-early-head { gap:6px; }
+  .db-early-right { margin-left:0; width:100%; justify-content:space-between; }
+  .db-early-grid { grid-template-columns:minmax(0,1fr); gap:8px; }
+  .db-early-bcard { padding:9px 10px 10px; }
+  .db-early-grow { gap:6px; }
+  .db-early-gname { width:34px; font-size:8px; }
+  .db-early-gpills { gap:4px; }
+  .db-early-gpill { padding:3px 4px 4px; }
+  .db-early-gpill span { font-size:7.4px; }
+  .db-early-gpill b { font-size:9.6px; }
+}
+
+/* --- 4. Hộp "Số lô hàng lỗi chưa xử lý" trên điện thoại --- */
+@media (max-width:560px) {
+  .db-fail-modal { width:calc(100vw - 12px); max-width:calc(100vw - 12px); height:calc(100dvh - 24px); }
+  .db-fail-top { grid-template-columns:minmax(0,1fr); gap:8px; padding:10px 10px 0; }
+  .db-fail-plan-row { grid-template-columns:19px minmax(0,1fr) 30px 54px; gap:6px; padding:4px; margin:0; }
+  .db-fail-plan-name { font-size:10.5px; }
+  .db-fail-plan-share, .db-fail-plan-count { font-size:9px; }
+  .db-fail-plan-count b { font-size:10px; }
+  .db-fail-bar { gap:6px; }
+}
+
+/* --- 5. Bảng phiếu phát liệu: dòng chờ (khung xám) cao bằng dòng thật --- */
+.issue-table tbody tr.issue-sk-row,
+.issue-table tbody tr.issue-sk-row:hover { background:transparent; cursor:default; }
+.issue-table tbody tr.issue-sk-row td { height:43px; vertical-align:middle; }
+.issue-table tbody tr.issue-sk-row .sk-bar { height:9px; width:70%; border-radius:999px; }
+.issue-table tbody tr.issue-sk-row .sk-bar.is-pill { height:15px; width:64%; }
+
+/* --- 6. Hộp cấu hình nhóm & dãy kệ trên điện thoại --- */
+@media (max-width:560px) {
+  .rack-modal { width:calc(100vw - 12px); max-width:calc(100vw - 12px); max-height:calc(100dvh - 16px); }
+  .rack-modal .group-head { padding:12px 12px 9px; }
+  .rack-scroll { padding:10px 10px 8px; gap:10px; scrollbar-gutter:stable; }
+  .rack-group-head { flex-wrap:wrap; gap:6px; }
+  .rack-group-head b { font-size:11.5px; }
+  .rack-grid { gap:4px; }
+  .rack-tile { height:27px; padding:0 7px; font-size:10.5px; }
+  .group-picked { flex-direction:column; gap:5px; padding:8px 10px 2px; }
+  .group-picked-label { white-space:normal; padding-top:0; font-size:10.5px; }
+  .group-chips { max-height:66px; scrollbar-gutter:stable; }
+  .rack-modal .group-foot { padding:8px 10px 10px; gap:6px; flex-wrap:wrap; }
+  .rack-modal .group-foot .btn { height:34px; font-size:12px; }
+}
+
+/* --- 7. Quản lý tài khoản trên điện thoại: tên canh trái, ngày đăng nhập nhỏ lại --- */
+@media (max-width:560px) {
+  .users-table tbody td:nth-child(1),
+  .users-table tbody td:nth-child(2) { text-align:left; }
+  .users-name { display:flex; justify-content:flex-start; width:100%; max-width:100%; }
+  .users-name b { flex:1 1 auto; min-width:0; text-align:left; }
+  .users-table tbody td:nth-child(6) { font-size:10.5px; white-space:nowrap; }
+  .users-table tbody td:nth-child(6)[data-label]::before { font-size:8.5px; }
+}
+
+/* --- 8. Hộp thông tin ô kệ (mở từ sơ đồ kho) trên điện thoại --- */
+@media (max-width:560px) {
+  .wh-drawer.wh-drawer-center {
+    width:calc(100vw - 16px);
+    max-height:calc(100dvh - 40px);
+    border-radius:16px;
+  }
+  .wh-drawer-center .wh-drawer-list { grid-template-columns:minmax(0,1fr); gap:8px; padding:10px; }
+  .wh-drawer-head { padding:11px 12px 9px; gap:8px; }
+  .whd-name-row { flex-wrap:wrap; gap:5px; }
+  .whd-code { font-size:13px; }
+  .whd-sub { font-size:10.5px; }
+  .whd-body { padding:10px 10px 12px; gap:9px; }
+  .whd-item { padding:8px 9px; }
+  .whd-chips { gap:4px; }
+  .whd-chip { font-size:9.5px; }
+  .whd-rel { gap:2px; }
+}
+
+/* --- Bổ sung cùng lô 2026-12-29 --- */
+@media (max-width:560px) {
+  /* Bảng chi tiết trong hộp "hàng lỗi": vuốt ngang được thay vì bị cắt cụt cột. */
+  .db-fail-modal .db-kpi-body { overflow-x:auto; -webkit-overflow-scrolling:touch; overscroll-behavior-x:contain; }
+  .db-fail-modal .db-kpi-table { min-width:560px; }
+
+  /* Hộp Cấu hình nhóm & dãy kệ: cùng khổ với hộp dãy kệ, lưới dãy kệ sát lại. */
+  .set-modal { width:calc(100vw - 12px); max-height:calc(100dvh - 16px); }
+  .set-modal .rack-grid { gap:4px; }
+  .set-modal .rack-tile { height:27px; padding:0 7px; font-size:10.5px; }
+  .group-list { overscroll-behavior:contain; }
+}

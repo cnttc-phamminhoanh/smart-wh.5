@@ -42,12 +42,14 @@ function BootScreen() {
 }
 
 export default function App() {
-  const { setPrimaryLang, clearPrimaryLang } = useI18n();
-  /* Áp ngôn ngữ chính của tài khoản; chưa đặt thì quay về mặc định (tiếng Trung). */
+  const { setPrimaryLang } = useI18n();
+  /* Áp ngôn ngữ chính của tài khoản. Tài khoản chưa đặt ngôn ngữ chính thì GIỮ NGUYÊN
+     ngôn ngữ đang dùng (ngôn ngữ người dùng vừa chọn ở màn đăng nhập) — trước đây chỗ này
+     ép về tiếng Trung, nên tài khoản mới đăng nhập bằng tiếng Việt vẫn hiện hộp đổi mật
+     khẩu bằng tiếng Trung. */
   const applyUserLang = useCallback((value) => {
     if (value === 'vi' || value === 'en' || value === 'zh') setPrimaryLang(value);
-    else clearPrimaryLang();
-  }, [setPrimaryLang, clearPrimaryLang]);
+  }, [setPrimaryLang]);
   const [status, setStatus] = useState('loading');
   const [session, setSession] = useState(null);
   /* Ô kệ quét được bằng camera điện thoại trước khi đăng nhập: giữ lại để dùng ngay sau khi vào app. */
