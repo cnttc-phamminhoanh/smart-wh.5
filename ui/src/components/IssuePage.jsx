@@ -364,7 +364,9 @@ export default function IssuePage({ active = true }) {
               {/* Đang tải bộ lọc mới: hiện vài dòng chờ đúng chiều cao dòng thật, KHÔNG hiện
                   "không có phiếu" rồi vài giây sau mới đổ danh sách vào — đó là lúc danh sách
                   trông bị giật. Cũng không dùng một ô xoay tròn ở góc trái (nhìn thô, hay bị cắt). */}
-              {pending && rows.length === 0 && Array.from({ length: 6 }).map((_, i) => (
+              {/* Bốn dòng chờ: cộng đầu bảng vừa đúng chiều cao tối thiểu của khung, nên
+                  chuyển tab không thấy khung co giãn (6 dòng trước đây cao hơn khung ~30px). */}
+              {pending && rows.length === 0 && Array.from({ length: 4 }).map((_, i) => (
                 <tr className="issue-sk-row" key={`sk-${i}`} aria-hidden="true">
                   <td><span className="sk-bar" style={{ width: `${72 - i * 4}%` }} /></td>
                   <td><span className="sk-bar" style={{ width: '58%' }} /></td>

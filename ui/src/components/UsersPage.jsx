@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Ban, Boxes, CheckCircle2, Plus, RotateCcw, RotateCw, ShieldCheck, Tags, UserRound, X } from 'lucide-react';
 
@@ -9,6 +9,10 @@ import useAutoRefresh from '../lib/useAutoRefresh.js';
 import EmployeePicker from './EmployeePicker.jsx';
 import Select from './Select.jsx';
 import { jobRank, jobTone, orgLabel, orgLabels } from '../lib/org-terms.js';
+
+/* Nhớ cấu hình đã tải của từng tài khoản trong phiên làm việc: mở lại hộp chi tiết là
+   hiện ngay nội dung cũ, không trắng hộp rồi nhảy số liệu (trước đây mỗi lần mở đều tải lại). */
+const CFG_CACHE = new Map();
 
 const EMPTY_FORM = {
   employee: null,
@@ -80,6 +84,8 @@ const racksByWh = (codes) => {
   const [formError, setFormError] = useState(''); // lỗi hiện ngay trong hộp thoại
   const [viewing, setViewing] = useState(null); // null | user đang xem cấu hình
   const [viewData, setViewData] = useState(null); // { groups, racks, profile }
+  /* Tài khoản đang mở: dùng để bỏ kết quả tải về muộn của tài khoản đã đóng. */
+  const viewingRef = useRef(null);
   const [editProfile, setEditProfile] = useState(null); // null | bản đang sửa thông tin nhân sự
   const [savingProfile, setSavingProfile] = useState(false);
   // Chỗ trống trên thanh tiêu đề (trước nút chuyển ngôn ngữ) cho nút "Tải lại".
@@ -140,15 +146,22 @@ const racksByWh = (codes) => {
 
   const openConfig = (row) => {
     setViewing(row);
-    setViewData(null);
+    /* Có bản đã xem trước đó thì hiện luôn, khỏi trắng hộp; sau đó vẫn cập nhật ngầm. */
+    setViewData(CFG_CACHE.get(row.id) ?? null);
     setEditProfile(null);
     setFormError('');
+    viewingRef.current = row.id;
     api.adminUserConfig(row.id)
-      .then(setViewData)
-      .catch((err) => setFormError(err.message));
+      .then((data) => {
+        if (viewingRef.current !== row.id) return;
+        CFG_CACHE.set(row.id, data);
+        setViewData(data);
+      })
+      .catch((err) => { if (viewingRef.current === row.id) setFormError(err.message); });
   };
 
   const closeConfig = () => {
+    viewingRef.current = null;
     setViewing(null);
     setEditProfile(null);
     setFormError('');
@@ -171,6 +184,8 @@ const racksByWh = (codes) => {
       setRows((prev) => prev.map((item) => (item.id === viewing.id ? { ...item, ...next } : item)));
       setViewing((prev) => ({ ...prev, ...next }));
       setViewData((prev) => ({ ...prev, profile: { ...editProfile } }));
+      /* Bản nhớ cũ không còn đúng sau khi sửa: xoá để lần mở sau lấy lại từ máy chủ. */
+      CFG_CACHE.delete(viewing.id);
       setEditProfile(null);
       setNotice(t('users.profileSaved', { name: viewing.username }));
     } catch (err) {

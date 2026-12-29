@@ -14,6 +14,9 @@ import { warehouseLabel, WAREHOUSES } from '../lib/warehouse.js';
  * đổi tab F3/F10 qua lại là hiện ngay, vẫn tải lại ngầm để không bị cũ.
  */
 const WH_CACHE = new Map();
+/* Nhớ danh sách nhóm mã hàng theo từ khoá: mở lại hộp cấu hình là có sẵn danh sách,
+   không phải chờ tải lại rồi danh sách nhảy từ trống sang đầy (gây cảm giác giật). */
+const TYPE_CACHE = new Map();
 
 export default function SettingsModal({
   tab: initialTab = 'groups',
@@ -28,7 +31,7 @@ export default function SettingsModal({
 
   // --- Nhóm mã hàng ---
   const [text, setText] = useState('');
-  const [items, setItems] = useState([]);
+  const [items, setItems] = useState(() => TYPE_CACHE.get('') ?? []);
   const [searching, setSearching] = useState(false);
   const [groupSel, setGroupSel] = useState(() => [...currentGroups]);
   const [groupDirty, setGroupDirty] = useState(false);
@@ -51,12 +54,23 @@ export default function SettingsModal({
   const [error, setError] = useState('');
 
   useEffect(() => {
+    const key = text.trim();
+    /* Đã tải đúng từ khoá này rồi (thường là lần mở trước): hiện ngay, không tải lại. */
+    const cached = TYPE_CACHE.get(key);
+    if (cached) {
+      setItems(cached);
+      setSearching(false);
+      return undefined;
+    }
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       setSearching(true);
       try {
-        const result = await api.goodsTypes(text.trim(), controller.signal);
-        setItems(result.items ?? []);
+        const result = await api.goodsTypes(key, controller.signal);
+        const list = result.items ?? [];
+        if (TYPE_CACHE.size > 40) TYPE_CACHE.clear();
+        TYPE_CACHE.set(key, list);
+        setItems(list);
       } catch (err) {
         if (err.name !== 'AbortError') setItems([]);
       } finally {
