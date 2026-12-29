@@ -2,6 +2,8 @@ import { biQuery, query as erpQuery } from './db.mjs';
 import { placedCellIndex } from './warehouse.mjs';
 import { STOCK_POS_SQL } from './sql-stock-pos.mjs';
 import { readCache, writeCache } from './cache-disk.mjs';
+import { sqlData } from './data-mode.mjs';
+import { demoStore } from './demo-store.mjs';
 
 /**
  * Dữ liệu cho bảng "Cập nhật vị trí tồn kho".
