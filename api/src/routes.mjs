@@ -33,7 +33,9 @@ import { getDashboard, getDemoKpi, getDetail } from './dashboard.mjs';
 import { warmReceipts, refreshReceipts } from './dashboard-receipts.mjs';
 import { warmStock, refreshStock } from './dashboard-stock.mjs';
 import { getStockPositions, warmPositions } from './stock-pos.mjs';
-import { listDeductTasks, resolveDeductTask } from './deduct.mjs';
+import {
+  listDeductTasks, listIncreaseTasks, resolveDeductTask, resolveIncreaseTask,
+} from './deduct.mjs';
 import { listStTasks, resolveStTask } from './lot-st.mjs';
 import { runStockSync, stockSyncStatus } from './stock-sync.mjs';
 import { getFailPanel, getKpiDetail, getKpiSummary } from './kpi.mjs';
@@ -842,6 +844,28 @@ apiRouter.get('/stock/deduct-tasks', async (req, res, next) => {
 apiRouter.post('/stock/deduct-tasks/:id/resolve', requireWrite, async (req, res, next) => {
   try {
     res.json(await resolveDeductTask({
+      id: req.params.id,
+      picks: req.body?.picks ?? [],
+      by: req.user.username,
+    }));
+  } catch (error) {
+    next(error);
+  }
+});
+
+/** Việc chờ chọn ô kệ để nhận thêm tồn (lô nằm nhiều ô, tồn tăng) — hộp thông báo của màn cập nhật tồn. */
+apiRouter.get('/stock/increase-tasks', async (req, res, next) => {
+  try {
+    res.json(await listIncreaseTasks());
+  } catch (error) {
+    next(error);
+  }
+});
+
+/** Chốt việc: cộng đúng các ô đã chọn rồi đóng thông báo. */
+apiRouter.post('/stock/increase-tasks/:id/resolve', requireWrite, async (req, res, next) => {
+  try {
+    res.json(await resolveIncreaseTask({
       id: req.params.id,
       picks: req.body?.picks ?? [],
       by: req.user.username,

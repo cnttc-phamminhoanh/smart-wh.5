@@ -6,7 +6,9 @@ import { useDatabase } from './config.mjs';
 import { currentDataMode } from './data-mode.mjs';
 import { query, biQuery } from './db.mjs';
 import { inspectStates, inspectOf } from './inspection.mjs';
-import { closeStaleDeductTasks, saveDeductTask } from './deduct.mjs';
+import {
+  closeStaleDeductTasks, closeStaleIncreaseTasks, saveDeductTask, saveIncreaseTask,
+} from './deduct.mjs';
 
 /**
  * Kho F3 — sơ đồ kệ + hàng đang nằm trên từng ô kệ.
@@ -1242,9 +1244,9 @@ export const syncPlacements = async (rows = []) => {
   { rows: json });
 
   /*
-   * 2) Lô đang nằm ở NHIỀU ô kệ mà tồn mới ÍT hơn tổng đang xếp: không tự đoán phải
-   * trừ ô nào (chia lại theo tỷ lệ là đoán). Giữ nguyên số trên kệ và ghi một việc
-   * chờ để thủ kho chọn ô — xem `deduct.mjs`.
+   * 2) Lô đang nằm ở NHIỀU ô kệ mà tồn mới lệch tổng đang xếp: không tự đoán phải
+   * phân bổ vào ô nào (chia lại theo tỷ lệ là đoán). Giữ nguyên số trên kệ và ghi một
+   * việc chờ để thủ kho chọn ô — giảm thì trừ, tăng thì nhận thêm; xem `deduct.mjs`.
    */
   const held = await query(`
     SELECT p.mat_no AS mat, p.made_lot AS lot, RTRIM(p.st_no) AS st,
@@ -1258,11 +1260,14 @@ export const syncPlacements = async (rows = []) => {
     ) j ON j.mat_no = p.mat_no AND j.made_lot = p.made_lot AND j.st_no = RTRIM(p.st_no)
     WHERE p.warehouse <> 'F'
     GROUP BY p.mat_no, p.made_lot, RTRIM(p.st_no)
-    HAVING COUNT(*) > 1 AND SUM(p.qty) > MAX(j.qty) + 0.0005`,
+    HAVING COUNT(DISTINCT p.loc) > 1
+       AND (SUM(p.qty) > MAX(j.qty) + 0.0005 OR MAX(j.qty) > SUM(p.qty) + 0.0005)`,
   { rows: json });
 
   /* Lô nào đang chờ chọn ô thì bỏ qua bước chia lại bên dưới. */
   const hold = [];
+  const holdDown = [];
+  const holdUp = [];
   for (const lot of held) {
     const cells = await query(`
       SELECT loc, qty FROM swh.wh_placements
@@ -1270,21 +1275,28 @@ export const syncPlacements = async (rows = []) => {
       ORDER BY qty DESC, loc`,
     { mat: lot.mat, lot: lot.lot, st: lot.st });
     const meta = payload.find((row) => row.mat_no === lot.mat && row.made_lot === lot.lot && row.st_no === lot.st);
-    hold.push({ mat: lot.mat, lot: lot.lot, st: lot.st });
-    await saveDeductTask({
+    const sumQty = Number(lot.sum_qty) || 0;
+    const newQty = Number(lot.new_qty) || 0;
+    const isUp = newQty > sumQty + 0.0005;
+    const key = { mat: lot.mat, lot: lot.lot, st: lot.st };
+    hold.push(key);
+    if (isUp) holdUp.push(key); else holdDown.push(key);
+    const args = {
       st: lot.st,
       mat: lot.mat,
       name: meta?.mat_name ?? '',
       lot: lot.lot,
       unit: meta?.unit ?? '',
-      qty: Number(lot.new_qty) || 0,
-      sum: Number(lot.sum_qty) || 0,
+      qty: newQty,
+      sum: sumQty,
       cells: cells.map((cell) => ({ loc: cell.loc, qty: Number(cell.qty) || 0 })),
-    });
+    };
+    if (isUp) await saveIncreaseTask(args); else await saveDeductTask(args);
   }
   const holdJson = JSON.stringify(hold);
   /* Việc nào không còn đúng nữa (tồn khớp lại, lô đã về 1 ô, lô hết) thì đóng luôn. */
-  await closeStaleDeductTasks(hold);
+  await closeStaleDeductTasks(holdDown);
+  await closeStaleIncreaseTasks(holdUp);
 
   /* 3) Lô đã xếp kệ: giữ tỷ lệ chia giữa các ô, tổng luôn bằng tồn mới (không nhân đôi).
      Lô đang có việc chờ chọn ô thì không chia lại. */

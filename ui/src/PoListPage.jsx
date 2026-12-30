@@ -80,8 +80,8 @@ export default function PoListPage({
   const [stockOpen, setStockOpen] = useState(false);
   /* Tab cần mở sẵn trong cửa "Thông báo kho" (bấm thông báo trên header thì vào đúng tab). */
   const [stockModalTab, setStockModalTab] = useState('');
-  /* Số việc tồn kho đang chờ: chọn ô kệ để trừ tồn / khai kho cho lô đã lên kệ. */
-  const [stockNotif, setStockNotif] = useState({ ded: 0, st: 0 });
+  /* Số việc tồn kho đang chờ: trừ ô kệ, thêm vào ô kệ, hoặc khai kho cho lô đã lên kệ. */
+  const [stockNotif, setStockNotif] = useState({ ded: 0, inc: 0, st: 0 });
   /* Sau khi xếp hàng xong: chuyển sang sơ đồ kho và mở đúng ô vừa xếp để đặt mức đầy. */
   const [focus, setFocus] = useState(null);
   const [view, setView] = useState('db');
@@ -196,10 +196,15 @@ export default function PoListPage({
     const tick = () => {
       Promise.all([
         api.stockDeductTasks(controller.signal).catch(() => null),
+        api.stockIncreaseTasks(controller.signal).catch(() => null),
         api.stockStTasks(controller.signal).catch(() => null),
-      ]).then(([ded, st]) => {
+      ]).then(([ded, inc, st]) => {
         if (controller.signal.aborted) return;
-        setStockNotif({ ded: Number(ded?.total) || 0, st: Number(st?.total) || 0 });
+        setStockNotif({
+          ded: Number(ded?.total) || 0,
+          inc: Number(inc?.total) || 0,
+          st: Number(st?.total) || 0,
+        });
       });
     };
     const justClosed = stockWasOpen.current && !stockOpen;

@@ -1,9 +1,9 @@
 /*
- * "Chờ chọn ô kệ để trừ tồn".
+ * "Chờ xử lý tồn giảm".
  *
  * Khi tồn kho của một lô giảm mà lô đang nằm ở nhiều ô kệ, máy chủ không tự đoán
- * trừ ô nào — nó đẩy một việc chờ sang đây. Thủ kho bấm chọn ô kệ (không nhập số):
- * máy trừ hết ô chọn trước rồi mới sang ô chọn sau, hiện luôn số còn lại của từng ô.
+ * giảm ô nào — nó đẩy một việc chờ sang đây. Thủ kho bấm chọn ô kệ (không nhập số):
+ * máy giảm hết ô chọn trước rồi mới sang ô chọn sau, hiện luôn số còn lại của từng ô.
  */
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Check, Loader2, X } from 'lucide-react';
@@ -16,7 +16,7 @@ import MatCode from '../MatCode.jsx';
 
 const round3 = (value) => Math.round((Number(value) || 0) * 1000) / 1000;
 
-/* Chia số cần trừ vào các ô theo đúng thứ tự đã chọn: đầy ô trước mới sang ô sau. */
+/* Chia số cần giảm vào các ô theo đúng thứ tự đã chọn: đầy ô trước mới sang ô sau. */
 const allocate = (task, order) => {
   let left = round3(task.need);
   const take = {};
@@ -30,7 +30,7 @@ const allocate = (task, order) => {
   return { take, left };
 };
 
-export default function DeductPanel({ onClose, onDone }) {
+export default function DeductPanel({ onClose, onDone, embedded = false }) {
   const { t } = useI18n();
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -88,6 +88,143 @@ export default function DeductPanel({ onClose, onDone }) {
     }
   };
 
+  const panelBody = (
+    <>
+      {loading && (
+        <div className="stk-up-empty">
+          <Loader2 size={15} className="spin" />
+          {' '}
+          {t('stock.ded.loading')}
+        </div>
+      )}
+
+      {!loading && loadError && (
+        <div className="stk-up-empty err">
+          <AlertTriangle size={15} />
+          {' '}
+          {t('stock.ded.loadErr')}
+        </div>
+      )}
+
+      {!loading && !loadError && !tasks.length && (
+        <div className="stk-up-empty">{t('stock.ded.empty')}</div>
+      )}
+
+      {tasks.map((task) => {
+        const order = picks[task.id] ?? [];
+        const { take, left } = allocate(task, order);
+        const unit = task.unit ? ` ${task.unit}` : '';
+        const ok = Math.max(0, left) <= 0.0005;
+
+        return (
+          <article className="stk-ded" key={task.id}>
+            <header className="stk-ded-head">
+              <MatCode code={task.matNo} />
+              <em className="stk-ded-name">{task.matName || '—'}</em>
+              <span className="stk-lot">{task.lot}</span>
+              <span className="stk-wh" data-wh={task.st}>{task.st}</span>
+            </header>
+
+            <div className="stk-ded-nums">
+              <span>
+                {t('stock.ded.sum')}
+                {' '}
+                <b>{formatNumber(task.sum)}</b>
+                {unit}
+              </span>
+              <span>
+                {t('stock.ded.qty')}
+                {' '}
+                <b>{formatNumber(task.qty)}</b>
+                {unit}
+              </span>
+              <span className="need">
+                {t('stock.ded.need')}
+                {' '}
+                <b>{formatNumber(task.need)}</b>
+                {unit}
+              </span>
+            </div>
+
+            <table className="stk-ded-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t('stock.ded.col.loc')}</th>
+                  <th scope="col" className="num">
+                    {t('stock.ded.col.now')}
+                    {task.unit && <i>({task.unit})</i>}
+                  </th>
+                  <th scope="col" className="num">
+                    {t('stock.ded.col.take')}
+                    {task.unit && <i>({task.unit})</i>}
+                  </th>
+                  <th scope="col" className="num">
+                    {t('stock.ded.col.left')}
+                    {task.unit && <i>({task.unit})</i>}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {task.cells.map((cell) => {
+                  const on = order.includes(cell.loc);
+                  const qty = round3(take[cell.loc] ?? 0);
+                  const blocked = ok && !on;
+                  return (
+                    <tr
+                      key={cell.loc}
+                      className={`pick${on ? ' sel' : ''}${blocked ? ' dis' : ''}`}
+                      role="button"
+                      tabIndex={blocked ? -1 : 0}
+                      aria-pressed={on}
+                      onClick={() => { if (!blocked) toggle(task, cell.loc); }}
+                      onKeyDown={(event) => {
+                        if (blocked) return;
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          toggle(task, cell.loc);
+                        }
+                      }}
+                    >
+                      <td>
+                        <span className="stk-ded-pick" aria-hidden="true">
+                          {on ? <Check size={12} /> : null}
+                        </span>
+                        <span className="stk-loc-code">{cell.loc}</span>
+                      </td>
+                      <td className="num">{formatNumber(cell.qty)}</td>
+                      <td className="num">{qty > 0 ? <b>{formatNumber(qty)}</b> : '—'}</td>
+                      <td className="num">{formatNumber(round3(cell.qty - qty))}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+
+            <footer className="stk-ded-foot">
+              <button
+                type="button"
+                className="stk-btn primary"
+                disabled={!ok || saving === task.id}
+                onClick={() => submit(task, take)}
+              >
+                {saving === task.id ? <Loader2 size={13} className="spin" /> : <Check size={13} />}
+                {saving === task.id ? t('stock.ded.saving') : t('stock.ded.confirm')}
+              </button>
+            </footer>
+          </article>
+        );
+      })}
+
+      {error && (
+        <div className="stk-up-errs">
+          <em>{error}</em>
+        </div>
+      )}
+    </>
+  );
+
+  if (embedded) return panelBody;
+
   return (
     <div className="stk-sheet wide">
       <div className="stk-sheet-head">
@@ -100,138 +237,7 @@ export default function DeductPanel({ onClose, onDone }) {
         </button>
       </div>
 
-      <div className="stk-sheet-body">
-        {loading && (
-          <div className="stk-up-empty">
-            <Loader2 size={15} className="spin" />
-            {' '}
-            {t('stock.ded.loading')}
-          </div>
-        )}
-
-        {!loading && loadError && (
-          <div className="stk-up-empty err">
-            <AlertTriangle size={15} />
-            {' '}
-            {t('stock.ded.loadErr')}
-          </div>
-        )}
-
-        {!loading && !loadError && !tasks.length && (
-          <div className="stk-up-empty">{t('stock.ded.empty')}</div>
-        )}
-
-        {tasks.map((task) => {
-          const order = picks[task.id] ?? [];
-          const { take, left } = allocate(task, order);
-          const unit = task.unit ? ` ${task.unit}` : '';
-          const ok = Math.max(0, left) <= 0.0005;
-
-          return (
-            <article className="stk-ded" key={task.id}>
-              <header className="stk-ded-head">
-                <MatCode code={task.matNo} />
-                <em className="stk-ded-name">{task.matName || '—'}</em>
-                <span className="stk-lot">{task.lot}</span>
-                <span className="stk-wh" data-wh={task.st}>{task.st}</span>
-              </header>
-
-              <div className="stk-ded-nums">
-                <span>
-                  {t('stock.ded.sum')}
-                  {' '}
-                  <b>{formatNumber(task.sum)}</b>
-                  {unit}
-                </span>
-                <span>
-                  {t('stock.ded.qty')}
-                  {' '}
-                  <b>{formatNumber(task.qty)}</b>
-                  {unit}
-                </span>
-                <span className="need">
-                  {t('stock.ded.need')}
-                  {' '}
-                  <b>{formatNumber(task.need)}</b>
-                  {unit}
-                </span>
-              </div>
-
-              <table className="stk-ded-table">
-                <thead>
-                  <tr>
-                    <th scope="col">{t('stock.ded.col.loc')}</th>
-                    <th scope="col" className="num">
-                      {t('stock.ded.col.now')}
-                      {task.unit && <i>({task.unit})</i>}
-                    </th>
-                    <th scope="col" className="num">
-                      {t('stock.ded.col.take')}
-                      {task.unit && <i>({task.unit})</i>}
-                    </th>
-                    <th scope="col" className="num">
-                      {t('stock.ded.col.left')}
-                      {task.unit && <i>({task.unit})</i>}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {task.cells.map((cell) => {
-                    const on = order.includes(cell.loc);
-                    const qty = round3(take[cell.loc] ?? 0);
-                    const blocked = ok && !on;
-                    return (
-                      <tr
-                        key={cell.loc}
-                        className={`pick${on ? ' sel' : ''}${blocked ? ' dis' : ''}`}
-                        role="button"
-                        tabIndex={blocked ? -1 : 0}
-                        aria-pressed={on}
-                        onClick={() => { if (!blocked) toggle(task, cell.loc); }}
-                        onKeyDown={(event) => {
-                          if (blocked) return;
-                          if (event.key === 'Enter' || event.key === ' ') {
-                            event.preventDefault();
-                            toggle(task, cell.loc);
-                          }
-                        }}
-                      >
-                        <td>
-                          <span className="stk-ded-pick" aria-hidden="true">
-                            {on ? <Check size={12} /> : null}
-                          </span>
-                          <span className="stk-loc-code">{cell.loc}</span>
-                        </td>
-                        <td className="num">{formatNumber(cell.qty)}</td>
-                        <td className="num">{qty > 0 ? <b>{formatNumber(qty)}</b> : '—'}</td>
-                        <td className="num">{formatNumber(round3(cell.qty - qty))}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-
-              <footer className="stk-ded-foot">
-                <button
-                  type="button"
-                  className="stk-btn primary"
-                  disabled={!ok || saving === task.id}
-                  onClick={() => submit(task, take)}
-                >
-                  {saving === task.id ? <Loader2 size={13} className="spin" /> : <Check size={13} />}
-                  {saving === task.id ? t('stock.ded.saving') : t('stock.ded.confirm')}
-                </button>
-              </footer>
-            </article>
-          );
-        })}
-
-        {error && (
-          <div className="stk-up-errs">
-            <em>{error}</em>
-          </div>
-        )}
-      </div>
+      <div className="stk-sheet-body">{panelBody}</div>
 
       <div className="stk-sheet-foot">
         <button type="button" className="stk-btn" onClick={onClose}>{t('stock.cancel')}</button>

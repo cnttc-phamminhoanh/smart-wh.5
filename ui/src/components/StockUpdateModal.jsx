@@ -86,6 +86,8 @@ export default function StockUpdateModal({ onClose, onConfigureRacks, initialNot
   const [undoBusy, setUndoBusy] = useState(false);
   /* Số việc "chờ chọn ô kệ để trừ tồn" — hiện thành badge trên nút thông báo. */
   const [deductCount, setDeductCount] = useState(0);
+  /* Số việc "chọn ô kệ để nhận thêm tồn" — lô nằm nhiều ô, tồn tăng. */
+  const [increaseCount, setIncreaseCount] = useState(0);
   /* Số lô "đã lên kệ nhưng chưa rõ kho" — chờ thủ kho khai ô × kho. */
   const [stCount, setStCount] = useState(0);
   const pageRef = useRef(null);
@@ -109,6 +111,17 @@ export default function StockUpdateModal({ onClose, onConfigureRacks, initialNot
     api.stockDeductTasks(controller.signal)
       .then((res) => {
         if (!controller.signal.aborted) setDeductCount(Number(res?.total) || 0);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [nonce]);
+
+  /* Tồn tăng mà lô đang ở nhiều ô: đếm cùng nhịp với các việc chờ khác. */
+  useEffect(() => {
+    const controller = new AbortController();
+    api.stockIncreaseTasks(controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) setIncreaseCount(Number(res?.total) || 0);
       })
       .catch(() => {});
     return () => controller.abort();
@@ -522,7 +535,7 @@ export default function StockUpdateModal({ onClose, onConfigureRacks, initialNot
                 {exporting ? t('stock.export.busy') : t('stock.act.export')}
               </button>
             )}
-            {deductCount + stCount > 0 && (
+            {deductCount + increaseCount + stCount > 0 && (
               <button
                 type="button"
                 className="stk-btn stk-btn-warn"
@@ -531,7 +544,7 @@ export default function StockUpdateModal({ onClose, onConfigureRacks, initialNot
               >
                 <BellRing size={13} />
                 {t('stock.notif.btn')}
-                <span className="stk-count">{deductCount + stCount}</span>
+                <span className="stk-count">{deductCount + increaseCount + stCount}</span>
               </button>
             )}
             {!guest && (
@@ -786,6 +799,7 @@ export default function StockUpdateModal({ onClose, onConfigureRacks, initialNot
             {panel.type === 'notif' && (
               <NotifPanel
                 dedCount={deductCount}
+                incCount={increaseCount}
                 stCount={stCount}
                 initial={panel.tab}
                 onClose={() => setPanel(null)}
@@ -797,7 +811,12 @@ export default function StockUpdateModal({ onClose, onConfigureRacks, initialNot
                       n: formatNumber(res?.deducted ?? 0),
                       c: formatNumber(res?.cells ?? 0),
                     })
-                    : t('stock.stk.done', { n: formatNumber(res?.cells ?? 0) }));
+                    : res?.added !== undefined
+                      ? t('stock.inc.done', {
+                        n: formatNumber(res?.added ?? 0),
+                        c: formatNumber(res?.cells ?? 0),
+                      })
+                      : t('stock.stk.done', { n: formatNumber(res?.cells ?? 0) }));
                 }}
               />
             )}
