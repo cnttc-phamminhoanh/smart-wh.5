@@ -8,7 +8,7 @@ import { GOODS_TYPE_SQL, PO_LIST_SQL } from './sql-text.mjs';
 
 export const PO_COLUMNS = [
   'po_no', 'po_id', 'mat_no', 'mat_name', 'mat_type', 'mat_type_desc',
-  'status_po', 'po_qty', 'temp_rcv_qty', 'temp_foc_qty', 'temp_rcv_date',
+  'status_po', 'iqc_result', 'qc_pending', 'pending_rcv_qty', 'po_qty', 'temp_rcv_qty', 'temp_foc_qty', 'temp_rcv_date',
   'su_reply_date', 'late_date', 'pmc_date', 'po_date', 'gap_pmc_date',
   'total_fail_qty', 'r_total_fail_qty',
   // Các cột chỉ có khi nối SQL thật (file Excel cũ không có)
@@ -37,7 +37,7 @@ const SORTABLE = new Map([
 ]);
 
 const NUMERIC = new Set([
-  'po_id', 'po_qty', 'temp_rcv_qty', 'temp_foc_qty', 'late_date',
+  'po_id', 'iqc_result', 'qc_pending', 'pending_rcv_qty', 'po_qty', 'temp_rcv_qty', 'temp_foc_qty', 'late_date',
   'gap_pmc_date', 'total_fail_qty', 'r_total_fail_qty',
   'fail_foc_qty', 'r_fail_qty', 'r_fail_foc_qty', 'temp_rcv_usd',
 ]);
@@ -154,6 +154,38 @@ const isOverdue = (row) => {
 const isShortage = (row) => {
   const received = Number(row.temp_rcv_qty ?? 0);
   return received > 0 && received < Number(row.po_qty ?? 0);
+};
+
+/**
+ * Số đã lên kệ của một dòng PO: cộng số lượng ở MỌI ô kệ thật (F3 / F7 / F10).
+ * Dòng "chưa xếp kệ" (loc = L) không tính — đó là hàng còn nằm trong kho, chưa lên ô nào.
+ */
+const placedQtyOf = (placedKeys, key) => {
+  const list = placedKeys && typeof placedKeys.get === 'function' ? placedKeys.get(key) : null;
+  if (!Array.isArray(list) || !list.length) return 0;
+  const sum = list.reduce((total, item) => (
+    String(item?.loc ?? '').trim().toUpperCase() === 'L' ? total : total + (Number(item?.qty) || 0)
+  ), 0);
+  return Math.round(sum * 1000) / 1000;
+};
+
+/**
+ * Dòng còn phải theo dõi tiếp ở "PO chưa về đủ".
+ *
+ * Hai điều kiện, chỉ cần một cái còn thiếu là còn nằm trong danh sách:
+ * 1. Đã lên kệ nhưng chưa đủ số lượng đặt — còn hàng phải xếp tiếp.
+ * 2. Số lượng tạm nhập (hàng nhà cung cấp thực giao, ERP ghi nhận) chưa đủ số đặt —
+ *    kể cả khi đã bê lên kệ đủ, vì thực tế hàng vẫn chưa về đủ nên còn phải theo dõi.
+ * Chưa lên kệ lần nào thì vẫn nằm ở "Danh sách PO" (lần đầu người dùng làm từ đó),
+ * kể cả khi nhà cung cấp mới giao một phần.
+ */
+const needsMore = (row, placedQty) => {
+  const ordered = Number(row.po_qty ?? 0);
+  if (!(ordered > 0)) return false;
+  if (!(placedQty > 0)) return false;
+  const placedShort = placedQty < ordered - 0.0005;
+  const arrivedShort = Number(row.temp_rcv_qty ?? 0) < ordered - 0.0005;
+  return placedShort || arrivedShort;
 };
 
 const buildStats = (rows) => {
@@ -470,9 +502,21 @@ export const getPoList = async ({
    */
   const withPlace = (row) => {
     const at = placedKeys && typeof placedKeys.get === 'function' ? placedKeys.get(keyOfRow(row)) : null;
-    if (!at || !at.length) return row;
-    return { ...row, shelf_loc: at[0].loc || '', shelf_on: at[0].on || '' };
+    const placedQty = placedQtyOf(placedKeys, keyOfRow(row));
+    if (!at || !at.length) return { ...row, placed_qty: placedQty };
+    return {
+      ...row,
+      shelf_loc: at[0].loc || '',
+      shelf_on: at[0].on || '',
+      placed_qty: placedQty,
+      shelf_slots: at.map((slot) => ({ loc: slot.loc || '', qty: Number(slot.qty) || 0 })),
+    };
   };
+
+  /* Còn phải lên kệ tiếp hay không — dùng chung cho danh sách và tab "chưa về đủ". */
+  const pendingRow = (row) => (placedKeys
+    ? needsMore(row, placedQtyOf(placedKeys, keyOfRow(row)))
+    : isShortage(row));
 
   // Đang mở "Kệ PO": chỉ lấy các PO người dùng đã chọn, không phụ thuộc cửa sổ 30 ngày.
   if (shelf) {
@@ -533,12 +577,16 @@ export const getPoList = async ({
       cacheStore(cacheKey, entry);
     }
 
-    /* Ẩn khỏi danh sách PO khi dòng đó đã nằm trên kệ VÀ đã về đủ số lượng.
-       Dòng mới lên kệ một phần (tạm nhập < số lượng đặt) vẫn hiện, để còn xếp tiếp khi hàng về thêm. */
-    const visible = placedKeys && placedKeys.size
-      ? entry.rows.filter((row) => !(placedKeys.has(keyOfRow(row)) && !isShortage(row)))
-      : entry.rows;
-    const shown = shortage ? visible.filter(isShortage) : visible;
+    /* Danh sách PO chỉ giữ đơn CHƯA lên kệ và không còn thiếu hàng; đơn đã về một phần
+       (hoặc đã lên kệ một phần) chuyển hết sang tab "PO chưa về đủ" để xếp tiếp. */
+    const visible = placedKeys
+      ? entry.rows.filter((row) => {
+        const placedQty = placedQtyOf(placedKeys, keyOfRow(row));
+        if (shortage) return needsMore(row, placedQty);
+        return placedQty <= 0 && !needsMore(row, placedQty);
+      })
+      : entry.rows.filter((row) => !shortage || isShortage(row));
+    const shown = visible;
 
     const direction = sortDirection === 'ASC' ? 1 : -1;
     const ordered = [...shown].sort((a, b) => {
@@ -580,8 +628,12 @@ export const getPoList = async ({
         && (allDates || matchWindow(row, window)),
     )
     .map(normalizeRow)
-    .filter((row) => !(placedKeys && placedKeys.size) || !(placedKeys.has(keyOfRow(row)) && !isShortage(row)))
-    .filter((row) => !shortage || isShortage(row));
+    .filter((row) => {
+      if (!placedKeys) return !shortage || isShortage(row);
+      const pending = pendingRow(row);
+      if (shortage) return pending;
+      return placedQtyOf(placedKeys, keyOfRow(row)) <= 0 && !pending;
+    });
 
   const direction = sortDirection === 'ASC' ? 1 : -1;
   const sorted = [...filtered].sort((a, b) => {
@@ -623,6 +675,7 @@ export const getPoRowsForExport = async ({
   shelf = false,
   userShelf = [],
   shortage = false,
+  placedKeys = null,
 } = {}) => {
   const groups = sanitizeGroups(userGroups);
   const keyword = String(q ?? '').trim().slice(0, 60);
@@ -652,8 +705,14 @@ export const getPoRowsForExport = async ({
       `SELECT b.* FROM (${baseSql}) b ${where} ORDER BY b.mat_no ASC, b.po_no DESC, b.po_id ASC`,
       params,
     );
-    const normalized = rows.map(normalizeRow);
-    return shortage ? normalized.filter(isShortage) : normalized;
+    const normalized = rows.map(normalizeRow).map((row) => ({
+      ...row,
+      placed_qty: placedQtyOf(placedKeys, keyOfRow(row)),
+    }));
+    if (!placedKeys) return shortage ? normalized.filter(isShortage) : normalized;
+    return normalized.filter((row) => (shortage
+      ? needsMore(row, row.placed_qty)
+      : row.placed_qty <= 0 && !needsMore(row, row.placed_qty)));
   }
 
   const needle = keyword.toLowerCase();
@@ -671,6 +730,20 @@ export const getPoRowsForExport = async ({
     .sort((a, b) => String(a.mat_no).localeCompare(String(b.mat_no))
       || String(b.po_no).localeCompare(String(a.po_no))
       || Number(a.po_id ?? 0) - Number(b.po_id ?? 0));
+};
+
+/** Gắn số đã lên kệ + ô kệ cho MỘT dòng (dùng cho chi tiết PO). */
+export const attachPlacedQty = (row, placedKeys) => {
+  if (!row) return row;
+  const key = keyOfRow(row);
+  const list = placedKeys && typeof placedKeys.get === 'function' ? (placedKeys.get(key) ?? []) : [];
+  return {
+    ...row,
+    placed_qty: placedQtyOf(placedKeys, key),
+    shelf_loc: list[0]?.loc || '',
+    shelf_on: list[0]?.on || '',
+    shelf_slots: list.map((slot) => ({ loc: slot.loc || '', qty: Number(slot.qty) || 0 })),
+  };
 };
 
 /** Chi tiết 1 dòng PO. */

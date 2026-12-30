@@ -6,28 +6,64 @@ const TRANSIENT_STATUS = new Set([502, 503, 504]);
 const MAX_RETRY = 3;
 const RETRY_DELAYS = [300, 700, 1400];
 
+/* Thời gian chờ tối đa cho một yêu cầu. Trước đây không có giới hạn: máy chủ còn sống
+   nhưng kẹt (ví dụ chờ database) thì trình duyệt chờ mãi, và cả trang "đứng" im lặng
+   không báo gì. Nay quá hạn thì báo lỗi rõ ràng để người dùng biết mà thử lại.
+   90 giây đủ rộng cho những câu SQL nặng nhất (máy chủ tự cắt ở 60 giây). */
+const REQUEST_TIMEOUT_MS = 90000;
+
+/** Gắn đồng hồ hết giờ vào yêu cầu, vẫn tôn trọng tín hiệu huỷ của người gọi. */
+const timedSignal = (signal) => {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => {
+    ctrl.abort(new DOMException('Hết thời gian chờ', 'TimeoutError'));
+  }, REQUEST_TIMEOUT_MS);
+  const forward = () => ctrl.abort(new DOMException('Đã huỷ', 'AbortError'));
+  if (signal) {
+    if (signal.aborted) forward();
+    else signal.addEventListener('abort', forward, { once: true });
+  }
+  const done = () => {
+    clearTimeout(timer);
+    if (signal) signal.removeEventListener('abort', forward);
+  };
+  return { signal: ctrl.signal, done, reason: () => ctrl.signal.reason };
+};
+
 const request = async (path, options = {}, attempt = 0) => {
+  const callerSignal = options.signal;
   const retryLater = async () => {
     await sleep(RETRY_DELAYS[Math.min(attempt, RETRY_DELAYS.length - 1)]);
     return request(path, options, attempt + 1);
   };
 
+  const timed = timedSignal(callerSignal);
   let response;
   try {
     response = await fetch(path, {
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       ...options,
+      signal: timed.signal,
     });
   } catch (error) {
     // Người dùng đổi bộ lọc / rời trang -> không thử lại.
-    if (error.name === 'AbortError') throw error;
+    if (callerSignal?.aborted || error.name === 'AbortError') throw error;
+
+    /* Quá hạn chờ: không thử lại (mỗi lần 90 giây thì càng đứng lâu), báo ngay. */
+    if (timed.signal.aborted) {
+      const slow = new Error('Máy chủ phản hồi quá lâu. Vui lòng thử lại.');
+      slow.code = 'TIMEOUT';
+      throw slow;
+    }
 
     if (attempt < MAX_RETRY) return retryLater();
 
     const wrapped = new Error('Không kết nối được máy chủ dữ liệu. Vui lòng thử lại.');
     wrapped.code = 'NETWORK';
     throw wrapped;
+  } finally {
+    timed.done();
   }
 
   // Đọc dạng text trước: proxy của Vite khi API chưa lên trả 500 kèm text thường
@@ -196,6 +232,8 @@ export const api = {
   /* Số lô (made_lot) của một dòng PO — lấy từ phiếu báo nhận hàng bên ERP. */
   lotsOf: ({ po_no: poNo, mat_no: matNo }, signal) =>
     request(`/api/po/lots${toQuery({ po_no: poNo, mat_no: matNo })}`, { signal }),
+  /* Lịch sử lên kệ (từng đợt: ngày, ô, số lượng) của một dòng PO. */
+  placementLog: (key, signal) => request(`/api/po/placement-log${toQuery({ key })}`, { signal }),
 
   /* Dashboard quản lý kho: 6 thẻ số liệu + 3 biểu đồ. */
   dashboard: (signal) => request('/api/dashboard', { signal }),
@@ -332,11 +370,12 @@ export const api = {
       body: JSON.stringify({ mat, lot, st, loc }),
     }).then((res) => { whCache.clear(); return res; }),
 
-  /** Dời một PO sang ô kệ khác trong cùng kho (giữ nguyên số lượng / lô / ghi chú). */
-  moveOnShelf: (wh, from, to, key) =>
+  /** Dời một PO sang ô kệ khác trong cùng kho (giữ nguyên số lượng / lô / ghi chú).
+   *  `qty` = số lượng chuyển; bỏ trống thì chuyển cả dòng đang nằm trong ô. */
+  moveOnShelf: (wh, from, to, key, qty) =>
     request(`/api/warehouse/${encodeURIComponent(wh || 'F3')}/move`, {
       method: 'PUT',
-      body: JSON.stringify({ from, to, key, wh }),
+      body: JSON.stringify({ from, to, key, qty, wh }),
     }).then((res) => { whCache.clear(); return res; }),
 
   /** Mức độ đầy (%) của một ô kệ. */

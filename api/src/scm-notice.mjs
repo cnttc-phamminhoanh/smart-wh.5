@@ -2,11 +2,24 @@ import { query } from './db.mjs';
 import { sqlData } from './data-mode.mjs';
 
 /**
- * Bảng "Luồng nhập kho" — hai danh sách phiếu đang nằm ở kho 102:
+ * Bảng "Luồng nhập kho" — hai danh sách phiếu đang nằm ở kho 102.
  *
- *   1. IQC : phiếu tạm nhập đã tạo nhưng CHƯA KIỂM (adj_result = 0, sheet_sta1 = 0).
- *   2. Kho : phiếu ĐÃ KIỂM ĐẠT / MIỄN KIỂM nhưng CHƯA NHẬP KHO chính thức
- *            (chưa có phiếu nhập scm_in2 nào).
+ * Ý nghĩa hai cột trạng thái của dbo.scm_notice2 (theo nghiệp vụ kho xác nhận):
+ *   `adj_result` : kết quả kiểm — 0 chưa kiểm · 1 đạt · 2 không đạt · 3 miễn kiểm
+ *   `sheet_sta1` : 0 QC CHƯA chấp nhận đơn · 1 QC ĐÃ chấp nhận đơn
+ *
+ * Một phiếu đi qua đúng hai trạng thái sau, không có trạng thái thứ ba:
+ *   - CA / IQC : adj_result = 0    và sheet_sta1 = 0   (chưa kiểm, chưa chấp nhận)
+ *   - Kho      : adj_result <> 0, <> 2 (đạt hoặc miễn kiểm) và sheet_sta1 = 1,
+ *                đồng thời CHƯA có phiếu nhập kho chính thức (scm_in2)
+ *
+ * Thông báo cho kho chính là lúc phiếu nhảy từ trạng thái thứ nhất sang trạng thái
+ * thứ hai: nó xuất hiện trong danh sách Kho, mang ngày xác nhận (check_date) và
+ * được tô sáng trong FRESH_DAYS ngày đầu.
+ *
+ * Hai danh sách dùng CHUNG một nguồn và một bộ cột, chỉ khác nhau đúng điều kiện
+ * trạng thái kiểm — trước đây mỗi bên tự nối bảng và tự lọc nên tập phiếu không
+ * liền mạch (phiếu vừa kiểm xong có thể rơi khỏi cả hai danh sách).
  *
  * Dữ liệu đọc từ 3 bảng ERP: dbo.scm_notice1, dbo.scm_notice2, dbo.scm_in2 (+ tên hàng
  * bas_goods, tên kho bas_st). Tài khoản ứng dụng [swh_app] phải được cấp SELECT trên
@@ -19,59 +32,72 @@ import { sqlData } from './data-mode.mjs';
 /** Số dòng tối đa trả về cho một bảng (còn lại xem qua số tổng ở chân bảng). */
 const ROWS_MAX = 600;
 
-const IQC_WHERE = `
-WHERE a.sheet_sta <> 0
-  AND a.sheet_sta1 = 0
-  AND a.adj_result = 0
-  AND a.st_no IN ('102')`;
+/* Phiếu được QC chấp nhận (check_date) trong khoảng này thì tô sáng + báo cho kho. */
+const FRESH_DAYS = 7;
 
-const IQC_JOIN = `
+/* Nguồn chung của hai danh sách: chi tiết phiếu + đầu phiếu (ngày phiếu) + tên hàng, tên kho.
+   scm_notice2 không có cột ngày, nên ngày phiếu lấy từ scm_notice1. */
+const BASE_FROM = `
 FROM dbo.scm_notice2 a WITH (NOLOCK)
-INNER JOIN dbo.scm_notice1 a1 WITH (NOLOCK) ON a1.sheet_no = a.sheet_no
+LEFT JOIN dbo.scm_notice1 a1 WITH (NOLOCK) ON a1.sheet_no = a.sheet_no
 LEFT JOIN dbo.bas_goods g WITH (NOLOCK) ON g.goods_no = a.goods_no
 LEFT JOIN dbo.bas_st s WITH (NOLOCK) ON s.st_no = a.st_no`;
 
-const KHO_WHERE = `
+/* Điều kiện chung: phiếu đã xác nhận và đang nằm ở kho 102. */
+const BASE_WHERE = `
 WHERE a.sheet_sta <> 0
+  AND a.st_no IN ('102')`;
+
+/* Khác biệt duy nhất giữa hai tab: trạng thái kiểm.
+   - CA / IQC: đơn QC CHƯA chấp nhận (sheet_sta1 = 0) và không phải đơn kiểm KHÔNG đạt.
+     Gồm cả đơn đã kiểm đạt nhưng QC chưa chấp nhận (adj_result = 1, sheet_sta1 = 0) —
+     đơn này phải hiện ở tab CA/IQC để QC vào duyệt, nếu không nó biến mất khỏi cả hai tab.
+   - Kho: đã kiểm đạt hoặc miễn kiểm (adj_result <> 0, <> 2) và QC đã chấp nhận (sheet_sta1 = 1). */
+const IQC_WHERE = `
+${BASE_WHERE}
+  AND a.sheet_sta1 = 0
+  AND (a.adj_result = 0 OR a.adj_result = 1 OR a.adj_result = 3)`;
+
+const KHO_WHERE = `
+${BASE_WHERE}
   AND a.adj_result <> 0
   AND a.adj_result <> 2
-  AND a.st_no IN ('102')
+  AND a.sheet_sta1 = 1
   AND NOT EXISTS (
     SELECT 1 FROM dbo.scm_in2 i WITH (NOLOCK)
     WHERE i.notice_no = a.sheet_no AND i.sheet_sta <> 0
   )`;
 
-const KHO_JOIN = `
-FROM dbo.scm_notice2 a WITH (NOLOCK)
-LEFT JOIN dbo.bas_goods g WITH (NOLOCK) ON g.goods_no = a.goods_no
-LEFT JOIN dbo.bas_st s WITH (NOLOCK) ON s.st_no = a.st_no`;
+/* Một bộ cột cho cả hai bảng để chuyển tab không lệch cột, không lệch cách sắp xếp. */
+const ROWS_COLUMNS = `
+  a.sheet_no, a.sheet_id, a.mo_no, a.mo_id, a.goods_no, g.goods_name,
+  a.st_no, s.st_name, a.sheet_qty, a.return_qty, a.unit_no, a.adj_result,
+  a.made_lot, a.rem,
+  COALESCE(a.check_date, a1.sheet_date) AS row_date,
+  CASE WHEN a.check_date >= DATEADD(day, -${FRESH_DAYS}, GETDATE()) THEN 1 ELSE 0 END AS is_fresh`;
+
+const COUNT_COLUMNS = 'COUNT(*) AS rows_count, COUNT(DISTINCT a.sheet_no) AS sheets';
 
 const IQC_ROWS_SQL = `
-SELECT TOP (@top)
-  a.sheet_no, a.sheet_id, a.mo_no, a.mo_id, a.goods_no, g.goods_name,
-  a.st_no, s.st_name, a.sheet_qty, a.unit_no, a.adj_result, a.made_lot,
-  a1.sheet_date
-${IQC_JOIN}
+SELECT TOP (@top) ${ROWS_COLUMNS}
+${BASE_FROM}
 ${IQC_WHERE}
-ORDER BY a1.sheet_date DESC, a.sheet_no DESC`;
+ORDER BY row_date DESC, a.sheet_no DESC`;
 
 const IQC_COUNT_SQL = `
-SELECT COUNT(*) AS rows_count, COUNT(DISTINCT a.sheet_no) AS sheets
-${IQC_JOIN}
+SELECT ${COUNT_COLUMNS}
+${BASE_FROM}
 ${IQC_WHERE}`;
 
 const KHO_ROWS_SQL = `
-SELECT TOP (@top)
-  a.sheet_no, a.sheet_id, a.mo_no, a.mo_id, a.goods_no, g.goods_name,
-  a.st_no, s.st_name, a.sheet_qty, a.return_qty, a.unit_no, a.adj_result,
-  a.made_lot, a.rem, a.check_date
-${KHO_JOIN}
+SELECT TOP (@top) ${ROWS_COLUMNS}
+${BASE_FROM}
 ${KHO_WHERE}
-ORDER BY a.check_date DESC, a.sheet_no DESC`;
+ORDER BY row_date DESC, a.sheet_no DESC`;
 
 const KHO_COUNT_SQL = `
-SELECT COUNT(*) AS rows_count, COUNT(DISTINCT a.sheet_no) AS sheets
-${KHO_JOIN}
+SELECT ${COUNT_COLUMNS}
+${BASE_FROM}
 ${KHO_WHERE}`;
 
 const toIso = (value) => {
@@ -99,7 +125,9 @@ const mapRow = (row) => ({
   qc: String(row.adj_result ?? '').trim(),
   lot: String(row.made_lot ?? '').trim(),
   note: String(row.rem ?? '').trim(),
-  date: toIso(row.sheet_date ?? row.check_date ?? null),
+  date: toIso(row.row_date ?? null),
+  /* Đã kiểm trong FRESH_DAYS ngày qua → kho cần xem ngay. */
+  fresh: Number(row.is_fresh) === 1,
 });
 
 const permissionError = (error) => {
@@ -161,33 +189,15 @@ const countTodayRequests = async () => {
 };
 
 /**
- * Nhớ những phiếu đã từng nằm trong danh sách "Kho" để biết phiếu nào VỪA chuyển
- * từ QA/QC sang. Lần đọc đầu tiên chỉ ghi mốc (không báo), vì khi đó chưa có gì
- * để so. Mốc giữ 15 phút để nhiều người mở cùng lúc đều thấy thông báo giống nhau,
- * và tự dọn phiếu đã rời khỏi danh sách sau 30 phút.
+ * Phiếu kho cần kho xem ngay: đã kiểm xong trong FRESH_DAYS ngày qua và chưa có
+ * phiếu nhập kho chính thức. Tính thẳng từ dữ liệu (ngày kiểm) nên:
+ *   - mọi người mở cùng lúc thấy giống nhau;
+ *   - khởi động lại máy chủ vẫn còn thông báo;
+ *   - phiếu cũ nằm trong danh sách chờ từ lâu thì không bị báo "mới" nữa.
  */
-const khoSeen = new Map();
-let khoBaseline = false;
-const FRESH_MS = 15 * 60 * 1000;
-const KEEP_MS = 30 * 60 * 1000;
-
-const markKhoMoves = (rows) => {
-  const now = Date.now();
-  const current = new Set(rows.map((row) => row.sheetNo).filter(Boolean));
-  if (!khoBaseline) {
-    current.forEach((sheet) => khoSeen.set(sheet, 0));
-    khoBaseline = true;
-  } else {
-    current.forEach((sheet) => { if (!khoSeen.has(sheet)) khoSeen.set(sheet, now); });
-  }
-  for (const [sheet, at] of khoSeen) {
-    if (!current.has(sheet) && now - at > KEEP_MS) khoSeen.delete(sheet);
-  }
-  return [...current].filter((sheet) => {
-    const at = khoSeen.get(sheet) ?? 0;
-    return at > 0 && now - at < FRESH_MS;
-  });
-};
+const freshSheets = (rows) => [...new Set(
+  rows.filter((row) => row.fresh && row.sheetNo).map((row) => row.sheetNo),
+)];
 
 /**
  * Toàn bộ số liệu cho hộp "Luồng nhập kho": 2 bảng phiếu + 4 con số ở dải bước.
@@ -211,8 +221,8 @@ export const loadInboundBoard = async () => {
     countTodayRequests(),
   ]);
 
-  /* Phiếu vừa rời QA/QC sang Kho: giao diện dùng danh sách này để báo và tô sáng. */
-  kho.moved = kho.ok ? markKhoMoves(kho.rows) : [];
+  /* Phiếu QA/QC vừa duyệt xong: giao diện dùng danh sách này để báo và tô sáng. */
+  kho.moved = kho.ok ? freshSheets(kho.rows) : [];
 
   return {
     at: new Date().toISOString(),

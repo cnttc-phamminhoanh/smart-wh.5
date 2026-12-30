@@ -25,6 +25,14 @@ export default function ShelfMoveModal({
   const [mine, setMine] = useState(() => (Array.isArray(myRacksReady) ? myRacksReady : null));
   const [error, setError] = useState('');
   const [target, setTarget] = useState('');
+  /* Số lượng chuyển: mặc định là toàn bộ số đang nằm trong ô, sửa được để chuyển một phần. */
+  const [qty, setQty] = useState(() => (entry?.qty != null ? String(entry.qty) : ''));
+  const moveQty = useMemo(() => {
+    const typed = Number(String(qty).replace(',', '.'));
+    const total = Number(entry?.qty) || 0;
+    if (!Number.isFinite(typed) || typed <= 0) return 0;
+    return Math.min(typed, total);
+  }, [qty, entry]);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState('');
   const [hoverInfo, setHoverInfo] = useState('');
@@ -206,10 +214,17 @@ export default function ShelfMoveModal({
 
   const submit = async () => {
     if (!target || busy) return;
+    const total = Number(entry?.qty) || 0;
+    if (!(moveQty > 0)) {
+      setError(t('wh.moveQtyErr', { n: formatNumber(total), unit: entry?.unit ?? '' }));
+      return;
+    }
     setBusy(true);
     setError('');
     try {
-      const result = await api.moveOnShelf(wh, fromLoc, target, entry.key);
+      /* Chuyển đủ thì gửi "cả dòng" như trước; chuyển một phần thì gửi kèm số lượng. */
+      const partial = moveQty < total - 0.0005;
+      const result = await api.moveOnShelf(wh, fromLoc, target, entry.key, partial ? moveQty : null);
       onMoved?.(result, target);
     } catch (err) {
       setError(err.message);
@@ -281,6 +296,27 @@ export default function ShelfMoveModal({
               : <span className="mvm-ask">{t('wh.movePickHint')}</span>}
           </span>
           <span className="mvm-free">{t('wh.moveFree', { n: formatNumber(freeCount) })}</span>
+        </div>
+
+        <div className="mvm-qty">
+          <label>
+            <span>{t('wh.moveQty')}</span>
+            <input
+              value={qty}
+              inputMode="decimal"
+              aria-label={t('wh.moveQty')}
+              onChange={(event) => {
+                setQty(String(event.target.value).replace(/[^\d.,]/g, '').slice(0, 12));
+                setError('');
+              }}
+            />
+            {entry?.unit && <em>{entry.unit}</em>}
+          </label>
+          <i>
+            {Number(entry?.qty) > 0 && moveQty < Number(entry.qty) - 0.0005
+              ? t('wh.moveQtyLeft', { n: formatNumber(Number(entry.qty) - moveQty) })
+              : t('wh.moveQtyAll', { n: formatNumber(Number(entry?.qty) || 0) })}
+          </i>
         </div>
 
         <div className="mvm-scope">

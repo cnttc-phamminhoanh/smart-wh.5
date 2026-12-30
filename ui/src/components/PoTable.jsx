@@ -141,8 +141,24 @@ function renderCell(column, row, t, place) {
           <span className="type-desc" title={row.mat_type_desc}>{row.mat_type_desc}</span>
         </div>
       );
-    case 'status_po':
-      return <StatusBadge status={row.status_po} short />;
+    case 'status_po': {
+      const parts = [];
+      if (row.iqc_result === 2 && row.total_fail_qty > 0) {
+        parts.push(t('status.iqcReturned', { qty: formatNumber(row.total_fail_qty) }));
+      }
+      if (row.pending_rcv_qty > 0) {
+        parts.push(t('status.iqcPendingRcv', { qty: formatNumber(row.pending_rcv_qty) }));
+      }
+      return (
+        <StatusBadge
+          status={row.status_po}
+          short
+          iqc={row.iqc_result}
+          qcPending={row.qc_pending}
+          detail={parts.join(' · ')}
+        />
+      );
+    }
     case 'po_qty':
       return (
         <span className="qty-cell">
@@ -152,7 +168,12 @@ function renderCell(column, row, t, place) {
       );
     case 'temp_rcv_qty':
       return (
-        <span className="qty-cell">
+        <span
+          className="qty-cell"
+          title={row.pending_rcv_qty > 0
+            ? t('status.iqcPendingRcv', { qty: formatNumber(row.pending_rcv_qty) })
+            : undefined}
+        >
           {formatNumber(row.temp_rcv_qty)}
           {row.temp_rcv_unit_no ? <i className="qty-unit">{row.temp_rcv_unit_no}</i> : null}
         </span>
@@ -382,7 +403,10 @@ export default function PoTable({
   const picked = selected ?? new Set();
   const pickedCount = picked.size;
   // Dòng đã nằm trên kệ: có trong kệ của mình, hoặc server báo đã có người xếp (row.shelf_loc).
-  const rowOnShelf = (key, row) => Boolean(shelfKeys?.has(key) || shelfLocs?.has(key) || row?.shelf_loc);
+  // Ở "Danh sách PO" chỉ tin server: bản đồ kệ tải sẵn trên máy có thể còn cũ sau khi bỏ khỏi kệ.
+  const rowOnShelf = (key, row) => (shelfMode
+    ? Boolean(shelfKeys?.has(key) || shelfLocs?.has(key))
+    : Boolean(row?.shelf_loc));
   const pickedOnShelf = [...picked.entries()].filter(([key, row]) => rowOnShelf(key, row)).length;
   // Toàn bộ dòng đang chọn đã nằm trên kệ: nút "Lên kệ" đổi nghĩa thành "đổi ô kệ".
   const pickedAllOnShelf = pickedCount > 0 && pickedOnShelf === pickedCount;
@@ -605,6 +629,8 @@ export default function PoTable({
               title={t('table.exportTitle')}
             >
               <FileSpreadsheet size={15} />
+              {/* Điện thoại: nút nằm trong khối "Tùy chọn" nên hiện thêm chữ cho khỏi trống. */}
+              <span className="btn-export-lbl">{t('table.export')}</span>
             </button>
           )}
         </div>
@@ -737,9 +763,14 @@ export default function PoTable({
                         column,
                         row,
                         t,
-                        shelfLocs?.get(shelfKeyOf(row))
-                          // Dòng chưa có trong "kệ của tôi" nhưng hàng đã nằm trên kệ (do người khác xếp).
-                          ?? (row.shelf_loc ? { loc: row.shelf_loc, on: row.shelf_on || '' } : undefined),
+                        /* Ô kệ + ngày lên kệ chỉ có nghĩa khi dòng thực sự còn hàng trên kệ.
+                           Dòng nằm trong "Danh sách PO" là dòng chưa lên kệ (đã bỏ khỏi kệ thì
+                           phần này phải mất), nên không lấy thông tin còn sót từ "kệ của tôi". */
+                        shelfMode || Number(row.placed_qty) > 0
+                          ? (shelfLocs?.get(shelfKeyOf(row))
+                            // Dòng chưa có trong "kệ của tôi" nhưng hàng đã nằm trên kệ (do người khác xếp).
+                            ?? (row.shelf_loc ? { loc: row.shelf_loc, on: row.shelf_on || '' } : undefined))
+                          : undefined,
                       )}
                     </td>
                   ))}
@@ -755,12 +786,16 @@ export default function PoTable({
                     <h4>
                       {shelfMode
                         ? t('shelf.emptyTitle')
-                        : (hasFilter ? t('table.emptyFiltered') : t('table.emptyNoData'))}
+                        : (shortage
+                          ? t('table.emptyShortage')
+                          : (hasFilter ? t('table.emptyFiltered') : t('table.emptyNoData')))}
                     </h4>
                     <p>
                       {shelfMode
                         ? t('shelf.emptyHint')
-                        : (hasFilter ? t('table.emptyFilteredHint') : t('table.emptyNoDataHint'))}
+                        : (shortage
+                          ? t('table.emptyShortageHint')
+                          : (hasFilter ? t('table.emptyFilteredHint') : t('table.emptyNoDataHint')))}
                     </p>
                   </div>
                 </td>

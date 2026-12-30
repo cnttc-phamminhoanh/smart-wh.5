@@ -43,6 +43,38 @@ const evenSplit = (total, count) => {
 };
 
 const shortLoc = (loc) => String(loc ?? '').replace(/^GIF(?:3|10)-/, '');
+
+const round3 = (num) => Math.round((Number(num) || 0) * 1000) / 1000;
+
+/** Số đã lên kệ của dòng PO (máy chủ tính sẵn, gồm mọi ô kệ). */
+const placedOfRow = (row) => Number(row?.placed_qty) || 0;
+
+/**
+ * Số được phép lên kệ LẦN NÀY của một dòng PO = phần còn thiếu so với số lượng đặt
+ * (đặt − đã lên kệ). Đây cũng là số GỢI Ý SẴN mỗi lần: đặt 1.000, đã lên kệ 500 thì
+ * gợi ý 500; đợt này thực về 300 thì người dùng sửa xuống 300.
+ * Số tạm nhập KHÔNG dùng để chặn, vì ERP thường ghi chậm hơn hàng thực về —
+ * chỉ dùng để nhắc "đợt này mới về bao nhiêu" khi nhập nhiều hơn số đó.
+ */
+const capOfRow = (row) => {
+  const ordered = Number(row?.po_qty) || 0;
+  const placed = placedOfRow(row);
+  /* Dòng không có số lượng đặt (dòng tồn kho, dữ liệu thiếu) thì không chặn:
+     lấy số của chính dòng đó, không có nữa thì trả null = nhập bao nhiêu cũng được. */
+  if (!(ordered > 0)) {
+    const own = Number(row?.qty ?? row?.stock_qty ?? 0) || 0;
+    return own > 0 ? round3(own) : null;
+  }
+  const left = round3(ordered - placed);
+  return left > 0 ? left : 0;
+};
+
+/** Hàng đã thực về mà chưa lên kệ (tạm nhập − đã lên kệ) — chỉ để nhắc, không chặn. */
+const arrivedOfRow = (row) => {
+  const received = round3(Number(row?.temp_rcv_qty) || 0);
+  if (!(received > 0)) return 0;
+  return Math.max(0, round3(received - placedOfRow(row)));
+};
 /* Khoá một dòng trên kệ: số PO | ID | mã hàng. Dòng tồn kho theo lô gửi kèm số lô
    nên cùng một PO + mã hàng ở hai lô / hai kho vẫn là hai khoá khác nhau. */
 const shelfKeyOf = (row) => `${row.po_no}|${row.po_id}|${row.mat_no}${row.mat_lot ? `|${row.mat_lot}` : ''}`;
@@ -820,7 +852,9 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
       items.forEach((row, index) => {
         const locs = locLists[index] ?? [];
         if (!locs.length) return;
-        const total = Number(row.po_qty) || 0;
+        /* Điền sẵn ĐÚNG phần còn phải lên kệ (đặt − đã lên kệ, chặn theo hàng thực về),
+           không phải toàn bộ số lượng đặt: hàng về nhiều đợt thì mỗi đợt chỉ xếp phần mới về. */
+        const total = capOfRow(row) ?? 0;
         const sig = `${total}|${locs.join('>')}`;
         if (splitSig.current[index] === sig) return;
         splitSig.current[index] = sig;
@@ -868,6 +902,22 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
     .map((loc, slotIndex) => ({ loc, no: slotIndex + 1, n: (slots[loc] ?? []).length, pct: pctOf(loc) }))
     .filter((item) => item.n > 0);
 
+  /** PO đã lên kệ hết phần hàng đã về: chưa xếp tiếp được cho tới đợt hàng sau. */
+  const blockedRows = items.filter((row, index) => (locLists[index] ?? []).length > 0
+    && capOfRow(row) === 0);
+
+  /** Nhập nhiều hơn số hàng ERP ghi nhận là đã về — chỉ nhắc, không chặn
+      (ERP thường ghi chậm hơn hàng thực về, người dùng tự sửa lại số đúng). */
+  const overRows = items
+    .map((row, index) => {
+      const locs = locLists[index] ?? [];
+      if (!locs.length) return null;
+      const arrived = arrivedOfRow(row);
+      const sum = round3(splitSum(index, locs));
+      return arrived > 0 && sum > arrived + 0.0005 ? { poNo: row.po_no, arrived, sum } : null;
+    })
+    .filter(Boolean);
+
   /** PO nào đang nằm sẵn ở (những) ô nào — để dọn ô cũ khi chuyển sang ô mới. */
   const oldLocsOf = useMemo(() => {
     const index = new Map();
@@ -886,35 +936,45 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
     setBusy(true);
     setError('');
     try {
-      /* Tổng số lượng các ô phải khớp số lượng đặt của PO, nếu không thì không cho lưu:
-         lệch nghĩa là hàng trên kệ không đúng bằng hàng của PO. */
+      /* Số lượng lên kệ lần này phải > 0 và không vượt phần còn phải lên kệ của PO
+         (hàng về nhiều đợt: mỗi đợt chỉ xếp phần vừa về, phần thiếu vẫn để xếp tiếp sau). */
       const bad = [];
+      const nothing = [];
       items.forEach((row, index) => {
         const locs = locLists[index] ?? [];
-        if (locs.length < 2) return;
-        const poQty = Number(row.po_qty) || 0;
-        const filled = locs.some((loc) => String(slotQtyOf(index, loc)).trim() !== '');
-        const sum = splitSum(index, locs);
-        if (poQty > 0 && filled && Math.abs(sum - poQty) > 0.0001) {
-          bad.push(`${row.po_no}: ${formatNumber(sum)} / ${formatNumber(poQty)}`);
+        if (!locs.length) return;
+        const cap = capOfRow(row);
+        /* Đã lên kệ hết phần hàng đã về: nói rõ để không tưởng là nhập sai. */
+        if (cap === 0) { nothing.push(row.po_no); return; }
+        const sum = round3(splitSum(index, locs));
+        if (!(sum > 0) || (cap !== null && sum > cap + 0.0005)) {
+          bad.push(`${row.po_no}: ${formatNumber(sum)} / ${formatNumber(cap ?? 0)}`);
         }
       });
+      if (nothing.length) {
+        setError(t('wh.placeNothingLeft', { list: nothing.join(' · ') }));
+        return;
+      }
       if (bad.length) {
-        setError(t('wh.splitMismatch', { detail: bad.join(' · ') }));
+        setError(t('wh.placeCapErr', { detail: bad.join(' · ') }));
         return;
       }
       const groups = new Map();
       items.forEach((row, index) => {
         const detail = details[index] ?? {};
         const locs = locLists[index];
-        /* Số lượng theo đơn vị của PO chia đều cho các ô, cộng lại đúng bằng tổng PO
-           (trước đây ô nào cũng ghi nguyên số PO nên xếp 3 ô là thành gấp 3). */
-        const poShares = evenSplit(Number(row.po_qty) || 0, locs.length);
+        const key = shelfKeyOf(row);
+        /* Chia phần CÒN PHẢI LÊN KỆ cho các ô (không phải toàn bộ số lượng đặt). */
+        const poShares = evenSplit(capOfRow(row) ?? 0, locs.length);
         locs.forEach((loc, at) => {
           if (!groups.has(loc)) groups.set(loc, []);
-          /* Ô này đã được điền sẵn phần chia đều; người dùng đổi thì lấy số đã đổi. */
+          /* Ô này đã được điền sẵn phần gợi ý; người dùng đổi thì lấy số đã đổi. */
           const own = slotQtyOf(index, loc);
-          const qty = String(own).trim() !== '' ? own : (poShares[at] ? String(poShares[at]) : '');
+          const typed = String(own).trim() !== '' ? Number(String(own).replace(',', '.')) : poShares[at];
+          /* Ô đích đã có sẵn đúng PO này (đợt hàng trước) thì CỘNG DỒN, không ghi đè —
+             số nhập ở đây là "lên kệ lần này", hàng cũ vẫn nằm nguyên trong ô. */
+          const already = Number((slots[loc] ?? []).find((item) => item.key === key)?.qty) || 0;
+          const qty = round3((Number(typed) || 0) + already);
           /* Cuộn / thùng / màu / ghi chú là ghi chú riêng của người dùng, không phải số
              lượng chia cho ô: ghi giống nhau ở mọi ô để mở ô nào cũng thấy cùng thông tin. */
           const noteQty = String(detail.qty ?? '').trim();
@@ -949,14 +1009,9 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
       });
       let added = 0;
       const locs = [...groups.keys()];
-      // PO đang nằm ở ô khác thì bỏ khỏi các ô cũ trước, tránh bị trùng ở hai chỗ.
-      for (let index = 0; index < items.length; index += 1) {
-        const key = shelfKeyOf(items[index]);
-        const keep = locLists[index];
-        for (const from of oldLocsOf.get(key) ?? []) {
-          if (!keep.includes(from)) await api.removeFromShelfSlot(warehouseOfLoc(from) || wh, from, [key]);
-        }
-      }
+      /* KHÔNG dọn ô cũ: hàng về nhiều đợt thì một PO nằm nhiều ô là bình thường (đợt trước
+         ở ô A, đợt này xếp thêm vào ô A hoặc ô B). Muốn dời hẳn sang ô khác thì dùng
+         nút "Chuyển ô kệ" trong chi tiết ô — ở đó có chọn số lượng chuyển. */
       for (const loc of locs) {
         const result = await api.placeOnShelf(wh, loc, groups.get(loc), placedOn);
         added += result?.added ?? groups.get(loc).length;
@@ -1468,13 +1523,37 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
                       const detail = details[index] ?? {};
                       const unit = detail.unit ?? defaultUnitFor(items[index]);
                       const locs = locLists[index] ?? [];
-                      const poQty = Number(items[index].po_qty) || 0;
-                      const sum = splitSum(index, locs);
+                      const row = items[index];
+                      const cap = capOfRow(row);
+                      const placedQty = placedOfRow(row);
+                      const sum = round3(splitSum(index, locs));
                       return (
                         <div className="pk-po-detail">
-                          {/* Khu 1: chia số lượng đặt của PO cho các ô — điền sẵn, sửa được */}
-                          {locs.length > 1 && (
+                          {/* Khu 1: số lượng lên kệ LẦN NÀY (một ô hay nhiều ô đều nhập được).
+                              Hàng về nhiều đợt: mỗi đợt nhập đúng phần vừa về, phần còn lại
+                              vẫn nằm trong "PO chưa về đủ" để xếp tiếp. */}
+                          {locs.length > 0 && cap === 0 && (
                             <div className="pk-split">
+                              <div className="pk-split-head">
+                                <b>{t('wh.placeQtyNow')}</b>
+                              </div>
+                              <p className="pk-split-none">
+                                {t('wh.placeNothingLeft', { list: row.po_no })}
+                              </p>
+                            </div>
+                          )}
+                          {locs.length > 0 && cap !== 0 && (
+                            <div className="pk-split">
+                              <div className="pk-split-head">
+                                <b>{t('wh.placeQtyNow')}</b>
+                                {placedQty > 0 && (
+                                  <i>{t('wh.placeAlready', {
+                                    placed: formatNumber(placedQty),
+                                    total: formatNumber(Number(row.po_qty) || 0),
+                                  })}
+                                  </i>
+                                )}
+                              </div>
                               <div className="pk-split-rows">
                                 {locs.map((loc) => (
                                   <label className="pk-split-row" key={loc}>
@@ -1489,11 +1568,14 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
                                   </label>
                                 ))}
                               </div>
-                              {poQty > 0 && (
-                                <div className="pk-split-sum" data-bad={Math.abs(sum - poQty) > 0.001}>
+                              {cap > 0 && (
+                                <div
+                                  className="pk-split-sum"
+                                  data-bad={sum > cap + 0.0005 || !(sum > 0)}
+                                >
                                   {t('wh.splitSum', {
                                     sum: formatNumber(sum),
-                                    total: formatNumber(poQty),
+                                    total: formatNumber(cap),
                                   })}
                                 </div>
                               )}
@@ -1625,10 +1707,25 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
             {slotStats.spare > 0 && (
               <em className="pk-note">{t('wh.spareSlots', { n: slotStats.spare })}</em>
             )}
+            {overRows.length > 0 && (
+              <em className="pk-warn">
+                {t('wh.placeOverArrived', {
+                  po: overRows[0].poNo,
+                  arrived: formatNumber(overRows[0].arrived),
+                  sum: formatNumber(overRows[0].sum),
+                })}
+              </em>
+            )}
             {error && <em className="pk-error">{error}</em>}
             <button type="button" className="btn btn-ghost" onClick={onClose}>{t('wh.cancel')}</button>
             {!needConfig && (
-              <button type="button" className="btn btn-primary" onClick={submit} disabled={!picked.length || busy}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={submit}
+                disabled={!picked.length || busy || blockedRows.length > 0}
+                title={blockedRows.length ? t('wh.placeNothingLeft', { list: blockedRows.map((row) => row.po_no).join(' · ') }) : undefined}
+              >
                 <PackagePlus size={14} />
                 {busy ? t('wh.saving') : t('wh.confirm')}
               </button>

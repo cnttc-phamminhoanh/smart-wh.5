@@ -6,6 +6,7 @@ import { useDatabase } from './config.mjs';
 import { currentDataMode } from './data-mode.mjs';
 import { query, biQuery } from './db.mjs';
 import { inspectStates, inspectOf } from './inspection.mjs';
+import { writePlacementLog } from './placement-log.mjs';
 import { closeStaleDeductTasks, saveDeductTask } from './deduct.mjs';
 
 /**
@@ -227,6 +228,15 @@ export const getLocInfo = async (rawLoc) => {
 /** Bảng đã được tạo chưa. Chưa có thì dùng file JSON; mỗi phút kiểm tra lại. */
 let sqlReady = false;
 let checkedAt = 0;
+
+/** Hỏi SQL Server xem hai bảng vị trí kệ đã tồn tại chưa. Lỗi mạng thì ném ra ngoài. */
+const checkTables = async () => {
+  const rows = await query(`
+    SELECT OBJECT_ID(N'swh.wh_placements', N'U') AS placements,
+           OBJECT_ID(N'swh.wh_slot_fill', N'U') AS fill`);
+  return Boolean(rows[0]?.placements && rows[0]?.fill);
+};
+
 const tablesReady = async () => {
   /* Chế độ dữ liệu mẫu: luôn đọc file mẫu, không đọc bảng thật. */
   if (currentDataMode() !== 'db') return false;
@@ -235,14 +245,37 @@ const tablesReady = async () => {
   if (Date.now() - checkedAt < 60000) return false;
   checkedAt = Date.now();
   try {
-    const rows = await query(`
-      SELECT OBJECT_ID(N'swh.wh_placements', N'U') AS placements,
-             OBJECT_ID(N'swh.wh_slot_fill', N'U') AS fill`);
-    sqlReady = Boolean(rows[0]?.placements && rows[0]?.fill);
+    sqlReady = await checkTables();
   } catch {
     sqlReady = false;
   }
   return sqlReady;
+};
+
+/** Lỗi "chưa nối được máy chủ dữ liệu" — dùng khi thao tác ghi không thể vào bảng thật. */
+const dbOffError = () => {
+  const error = new Error('Chưa kết nối được máy chủ dữ liệu nên thao tác chưa được lưu. Vui lòng thử lại.');
+  error.code = 'DB_BUSY';
+  return error;
+};
+
+/**
+ * Chọn nơi GHI cho các thao tác lên kệ / dời ô / bỏ khỏi kệ / đặt mức đầy.
+ *
+ * Vì sao không dùng chung `tablesReady()`: bản đó khi câu kiểm tra bảng bị lỗi (mạng chập,
+ * SQL Server quá tải) thì trả `false` và nhớ 60 giây. Hệ quả kín đáo: trong 60 giây đó mọi
+ * thao tác ghi rơi vào file dữ liệu mẫu — người dùng thấy báo "đã xếp lên kệ" nhưng bảng
+ * thật không có gì, dòng PO vẫn nằm trong danh sách. Nay gặp trường hợp đó thì báo lỗi rõ
+ * để người dùng bấm lại, tuyệt đối không ghi nhầm chỗ.
+ * Chỉ khi đang chạy đúng chế độ dữ liệu mẫu mới ghi ra file.
+ */
+const sqlWritable = async () => {
+  if (currentDataMode() !== 'db' || !useDatabase) return false;
+  if (sqlReady) return true;
+  sqlReady = await checkTables();
+  checkedAt = Date.now();
+  if (!sqlReady) throw dbOffError();
+  return true;
 };
 
 /**
@@ -934,7 +967,7 @@ export const setSlotFill = async (rawWh, rawLoc, rawPct, username = '') => {
   }
 
   let saved = 0;
-  if (await tablesReady()) {
+  if (await sqlWritable()) {
     await query(
       'DELETE FROM swh.wh_slot_fill WHERE warehouse = @w AND loc = @loc',
       { w: wh, loc: code },
@@ -986,13 +1019,15 @@ export const placeEntries = async (rawWh, rawLoc, rawEntries, username = '', pla
     throw error;
   }
 
-  if (await tablesReady()) {
+  if (await sqlWritable()) {
     const onCol = (await dateColReady()) ? 'placed_on' : 'CAST(NULL AS date)';
     const before = await query(
-      'SELECT entry_key FROM swh.wh_placements WHERE warehouse = @w AND loc = @loc',
+      'SELECT entry_key, ISNULL(qty, 0) AS qty FROM swh.wh_placements WHERE warehouse = @w AND loc = @loc',
       { w: wh, loc: code },
     );
     const known = new Set(before.map((row) => row.entry_key));
+    /* Số đang có sẵn trong ô, để biết lần xếp này thêm bao nhiêu (ô giữ 1 dòng/dòng PO, qty = tổng). */
+    const beforeQty = new Map(before.map((row) => [row.entry_key, Number(row.qty) || 0]));
     const added = incoming.filter((entry) => !known.has(entry.key)).length;
 
     /* Ô đã đánh dấu đầy 100% thì không xếp thêm PO mới;
@@ -1119,6 +1154,30 @@ export const placeEntries = async (rawWh, rawLoc, rawEntries, username = '', pla
       throw error;
     }
 
+    /* Lịch sử: ghi số lượng của RIÊNG lần xếp này = tổng gửi lên − phần ô đã có sẵn.
+       Ô kệ chỉ giữ 1 dòng/dòng PO (qty = tổng đang nằm trong ô) nên nhìn bảng đó không biết
+       mỗi đợt xếp bao nhiêu, ngày nào — bảng swh.wh_placement_log mới giữ được điều đó. */
+    const perKey = new Map();
+    incoming.forEach((entry) => {
+      const current = perKey.get(entry.key);
+      if (current) current.qty += Number(entry.qty) || 0;
+      else perKey.set(entry.key, { ...entry, qty: Number(entry.qty) || 0 });
+    });
+    await writePlacementLog([...perKey.values()].map((entry) => ({
+      warehouse: wh,
+      loc: code,
+      entry_key: entry.key,
+      po_no: entry.po_no,
+      po_id: entry.po_id,
+      mat_no: entry.mat_no,
+      made_lot: entry.lot,
+      st_no: entry.st_no,
+      kind: 'place',
+      qty: entry.qty - (beforeQty.get(entry.key) ?? 0),
+      placed_on: on,
+      placed_by: cleanText(username, 60),
+    })));
+
     // Giữ tối đa 40 dòng mới nhất mỗi ô.
     await query(`
       ;WITH extra AS (
@@ -1178,7 +1237,7 @@ const SYNC_WH = ['101', '102', '122', '154', '306'];
 
 export const syncPlacements = async (rows = []) => {
   const empty = { inserted: 0, updated: 0, deleted: 0, lots: 0 };
-  if (!(await tablesReady())) return { ...empty, skipped: true };
+  if (!(await sqlWritable())) return { ...empty, skipped: true };
   const payload = (Array.isArray(rows) ? rows : [])
     .map((row) => {
       const matNo = cleanText(row?.matNo, 120);
@@ -1392,8 +1451,15 @@ export const removeEntries = async (rawWh, rawLoc, rawKeys) => {
   const keys = asKeys(rawKeys);
   if (!keys.length) return { loc: code, items: [], removed: 0 };
 
-  if (await tablesReady()) {
+  if (await sqlWritable()) {
     const keysJson = JSON.stringify(keys);
+    /* Đọc số lượng TRƯỚC khi xoá: lịch sử cần biết đã bỏ khỏi kệ bao nhiêu. */
+    const gone = await query(`
+      SELECT entry_key, loc, ISNULL(qty, 0) AS qty FROM swh.wh_placements
+      WHERE warehouse = @w
+        AND (@loc = '' OR loc = @loc)
+        AND entry_key IN (SELECT value FROM OPENJSON(@keys))`,
+    { w: wh, loc: code, keys: keysJson });
     const result = await query(`
       DELETE FROM swh.wh_placements
       WHERE warehouse = @w
@@ -1402,6 +1468,14 @@ export const removeEntries = async (rawWh, rawLoc, rawKeys) => {
       SELECT @@ROWCOUNT AS removed;`,
     { w: wh, loc: code, keys: keysJson });
     const removed = Number(result?.[0]?.removed ?? 0);
+
+    await writePlacementLog(gone.map((row) => ({
+      warehouse: wh,
+      loc: row.loc,
+      entry_key: row.entry_key,
+      kind: 'remove',
+      qty: row.qty,
+    })));
 
     await sqlDropEmptyFill();
 
@@ -1451,19 +1525,32 @@ export const removeEntries = async (rawWh, rawLoc, rawKeys) => {
  */
 export const removeLotFromSlots = async ({ matNo, lot, stNo, loc } = {}) => {
   if (!(await tablesReady())) return 0;
-  const result = await query(`
-    DELETE FROM swh.wh_placements
-    WHERE mat_no = @m AND made_lot = @l AND RTRIM(st_no) = @s
-      AND (@loc = '' OR loc = @loc);
-    SELECT @@ROWCOUNT AS removed;`,
-  {
+  const params = {
     m: cleanText(matNo, 120),
     l: cleanText(lot, 100),
     s: cleanText(stNo, 10),
     loc: cleanText(loc, 40).toUpperCase(),
-  });
+  };
+  const gone = await query(`
+    SELECT entry_key, warehouse, loc, ISNULL(qty, 0) AS qty FROM swh.wh_placements
+    WHERE mat_no = @m AND made_lot = @l AND RTRIM(st_no) = @s
+      AND (@loc = '' OR loc = @loc);`, params);
+  const result = await query(`
+    DELETE FROM swh.wh_placements
+    WHERE mat_no = @m AND made_lot = @l AND RTRIM(st_no) = @s
+      AND (@loc = '' OR loc = @loc);
+    SELECT @@ROWCOUNT AS removed;`, params);
   const removed = Number(result?.[0]?.removed ?? 0);
-  if (removed) await sqlDropEmptyFill();
+  if (removed) {
+    await writePlacementLog(gone.map((row) => ({
+      warehouse: row.warehouse,
+      loc: row.loc,
+      entry_key: row.entry_key,
+      kind: 'remove',
+      qty: row.qty,
+    })));
+    await sqlDropEmptyFill();
+  }
   return removed;
 };
 
@@ -1493,11 +1580,12 @@ const slotRows = async (wh, loc) => {
  *
  * `placed_at` (thời điểm lên kệ) cũng giữ nguyên — dời ô không phải nhập hàng mới.
  */
-export const moveEntry = async (rawWh, rawFrom, rawTo, rawKey) => {
+export const moveEntry = async (rawWh, rawFrom, rawTo, rawKey, rawQty = null) => {
   const wh = normalizeWarehouse(rawWh);
   const from = assertLoc(wh, rawFrom);
   const to = assertLoc(wh, rawTo);
   const key = cleanText(rawKey, 200);
+  const asked = Number(rawQty);
   if (!key) {
     const error = new Error('Thiếu PO cần chuyển');
     error.code = 'EMPTY';
@@ -1509,9 +1597,9 @@ export const moveEntry = async (rawWh, rawFrom, rawTo, rawKey) => {
     throw error;
   }
 
-  if (await tablesReady()) {
+  if (await sqlWritable()) {
     const found = await query(
-      `SELECT entry_key FROM swh.wh_placements
+      `SELECT entry_key, ISNULL(qty, 0) AS qty FROM swh.wh_placements
        WHERE warehouse = @w AND loc = @from AND entry_key = @k`,
       { w: wh, from, k: key },
     );
@@ -1520,6 +1608,12 @@ export const moveEntry = async (rawWh, rawFrom, rawTo, rawKey) => {
       error.code = 'NOT_FOUND';
       throw error;
     }
+    const sourceQty = Number(found[0].qty) || 0;
+    /* Số chuyển: bỏ trống / 0 / lớn hơn số đang có = chuyển cả dòng như trước đây.
+       Nhỏ hơn = chỉ chuyển một phần, phần còn lại vẫn nằm ở ô cũ. */
+    const partial = Number.isFinite(asked) && asked > 0 && sourceQty > 0
+      && asked < sourceQty - 0.0005;
+    const moveQty = partial ? asked : sourceQty;
     /* Ô đích đã đánh dấu đầy 100% thì không nhận thêm hàng. */
     const fillRows = await query(
       'SELECT pct FROM swh.wh_slot_fill WHERE warehouse = @w AND loc = @to',
@@ -1527,16 +1621,92 @@ export const moveEntry = async (rawWh, rawFrom, rawTo, rawKey) => {
     );
     if (Number(fillRows?.[0]?.pct ?? 0) >= 100) throw slotFullError();
 
-    await query(
-      `UPDATE swh.wh_placements SET loc = @to
-       WHERE warehouse = @w AND loc = @from AND entry_key = @k`,
-      { w: wh, from, to, k: key },
-    );
+    if (!partial) {
+      await query(
+        `UPDATE swh.wh_placements SET loc = @to
+         WHERE warehouse = @w AND loc = @from AND entry_key = @k`,
+        { w: wh, from, to, k: key },
+      );
+    } else {
+      const hasAmt = await usdColReady();
+      /* 1) Trừ phần đã chuyển ở ô cũ (giữ nguyên lô, ghi chú, người xếp, ngày lên kệ). */
+      await query(
+        `UPDATE swh.wh_placements
+            SET qty = CAST(ROUND(qty - @q, 3) AS decimal(18,3))
+                ${hasAmt ? ', usd_amt = CASE WHEN usd_pri IS NULL THEN usd_amt' +
+                  ' ELSE CAST(ROUND(usd_pri * (qty - @q), 4) AS numeric(18,4)) END' : ''}
+          WHERE warehouse = @w AND loc = @from AND entry_key = @k`,
+        { w: wh, from, q: moveQty, k: key },
+      );
+      /* 2) Ô đích đã có đúng PO này thì cộng dồn; chưa có thì chép nguyên dòng sang. */
+      const atTarget = await query(
+        `SELECT ISNULL(qty, 0) AS qty FROM swh.wh_placements
+         WHERE warehouse = @w AND loc = @to AND entry_key = @k`,
+        { w: wh, to, k: key },
+      );
+      if (atTarget.length) {
+        await query(
+          `UPDATE swh.wh_placements
+              SET qty = CAST(ROUND(qty + @q, 3) AS decimal(18,3))
+                  ${hasAmt ? ', usd_amt = CASE WHEN usd_pri IS NULL THEN usd_amt' +
+                    ' ELSE CAST(ROUND(usd_pri * (qty + @q), 4) AS numeric(18,4)) END' : ''}
+            WHERE warehouse = @w AND loc = @to AND entry_key = @k`,
+          { w: wh, to, q: moveQty, k: key },
+        );
+      } else {
+        const hasDate = await dateColReady();
+        const hasDetail = await detailColsReady();
+        const hasLot = await lotColReady();
+        const hasSt = await stNoColReady();
+        const hasDoc = await docColsReady();
+        const cols = ['warehouse', 'loc', 'entry_key', 'po_no', 'po_id', 'mat_no', 'mat_name',
+          'qty', 'unit', 'placed_by', 'placed_at'];
+        const vals = ['warehouse', '@to', 'entry_key', 'po_no', 'po_id', 'mat_no', 'mat_name',
+          '@q', 'unit', 'placed_by', 'sysutcdatetime()'];
+        if (hasDate) { cols.push('placed_on'); vals.push('placed_on'); }
+        if (hasDetail) {
+          cols.push('roll_qty', 'box_qty', 'color', 'note');
+          vals.push('roll_qty', 'box_qty', 'color', 'note');
+        }
+        if (hasLot) { cols.push('made_lot'); vals.push("ISNULL(made_lot, '')"); }
+        if (hasSt) { cols.push('st_no'); vals.push("ISNULL(st_no, '')"); }
+        if (hasDoc) {
+          cols.push('pn_no', 'pn_id', 'usd_pri', 'usd_amt');
+          vals.push('pn_no', 'pn_id', 'usd_pri',
+            'CASE WHEN usd_pri IS NULL THEN NULL ELSE CAST(ROUND(usd_pri * @q, 4) AS numeric(18,4)) END');
+        }
+        cols.push('add_flag');
+        vals.push('add_flag');
+        await query(
+          `INSERT INTO swh.wh_placements (${cols.join(', ')})
+           SELECT ${vals.join(', ')}
+             FROM swh.wh_placements
+            WHERE warehouse = @w AND loc = @from AND entry_key = @k`,
+          { w: wh, from, to, q: moveQty, k: key },
+        );
+      }
+      /* Ô cũ hết hàng thì xoá dòng cho gọn. */
+      await query(
+        `DELETE FROM swh.wh_placements
+          WHERE warehouse = @w AND loc = @from AND entry_key = @k AND ISNULL(qty, 0) <= 0.0005`,
+        { w: wh, from, k: key },
+      );
+    }
+    /* Lịch sử: dời ô cũng là một lần đổi chỗ, ghi lại để sau này biết hàng đi đâu. */
+    await writePlacementLog([{
+      warehouse: wh,
+      loc: from,
+      entry_key: key,
+      kind: 'move',
+      qty: moveQty,
+      moved_to: to,
+    }]);
     // Ô cũ có thể đã trống: dọn luôn mức đầy để không "khoá" một ô không còn hàng.
     await sqlDropEmptyFill(wh);
     return {
       from,
       to,
+      qty: moveQty,
       fromItems: await enrichItems(await slotRows(wh, from)),
       toItems: await enrichItems(await slotRows(wh, to)),
       moved: 1,
@@ -1553,6 +1723,26 @@ export const moveEntry = async (rawWh, rawFrom, rawTo, rawKey) => {
     throw error;
   }
   if (Number(store.fill?.[to] ?? 0) >= 100) throw slotFullError();
+  const sourceQty = Number(entry.qty) || 0;
+  const partial = Number.isFinite(asked) && asked > 0 && sourceQty > 0 && asked < sourceQty - 0.0005;
+  const moveQty = partial ? asked : sourceQty;
+  const targetList = Array.isArray(slots[to]) ? slots[to] : [];
+  const atTarget = targetList.find((item) => item.key === key);
+  if (partial) {
+    /* Chỉ chuyển một phần: ô cũ giữ phần còn lại, ô đích cộng thêm phần vừa chuyển. */
+    slots[from] = source.map((item) => (item.key === key
+      ? { ...item, qty: Math.round((sourceQty - moveQty) * 1000) / 1000 }
+      : item));
+    slots[to] = atTarget
+      ? targetList.map((item) => (item.key === key
+        ? { ...item, qty: Math.round((Number(item.qty) + moveQty) * 1000) / 1000 }
+        : item))
+      : [{ ...entry, qty: moveQty }, ...targetList].slice(0, MAX_ENTRIES_PER_SLOT);
+    writeStore(wh, slots, store.fill);
+    return {
+      from, to, qty: moveQty, fromItems: slots[from], toItems: slots[to], moved: 1,
+    };
+  }
   const left = source.filter((item) => item.key !== key);
   if (left.length) slots[from] = left;
   else {
@@ -1561,7 +1751,7 @@ export const moveEntry = async (rawWh, rawFrom, rawTo, rawKey) => {
   }
   slots[to] = [entry, ...(Array.isArray(slots[to]) ? slots[to] : [])].slice(0, MAX_ENTRIES_PER_SLOT);
   writeStore(wh, slots, store.fill);
-  return { from, to, fromItems: left, toItems: slots[to], moved: 1 };
+  return { from, to, qty: moveQty, fromItems: left, toItems: slots[to], moved: 1 };
 };
 
 /**

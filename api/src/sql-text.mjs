@@ -16,12 +16,27 @@
  *   vẫn tính theo `o.del_date` trong WHERE.
  * - `gap_pmc_day` giữ nguyên tên gốc; API đổi sang `gap_pmc_date` cho trùng cột trên UI.
  * - Đã bỏ ORDER BY ở cuối: API tự sắp xếp và phân trang.
+ * - 30/12/2026: bỏ điều kiện `(n.adj_result <> 2 or n.adj_result is null)` để dòng PO bị
+ *   IQC đánh lỗi vẫn hiện trong danh sách (trước đây bị lọc mất cả dòng). Bù lại, thêm cột
+ *   `iqc_result` (0 chưa kiểm / 1 đạt / 2 không đạt / 3 miễn kiểm) để chip trạng thái nói rõ
+ *   kết quả, và cột `fail_qty` đã có để biết số hàng trả lại.
+ * - 30/12/2026 (tiếp): pur_notice2 là phiếu tạm nhập kiêm phiếu kiểm IQC. Chỉ phiếu đã xác
+ *   nhận (`n.sheet_sta = '1'`) mới tính vào SL tạm nhập / SL FOC / tiền USD; phần chưa xác
+ *   nhận gom vào `pending_rcv_qty` để UI nhắc. Thêm `qc_pending` (phiếu đã xác nhận mà QC
+ *   chưa đồng ý, `sheet_sta1 <> 1`) và trạng thái 'Cho xac nhan phieu' khi có phiếu nhưng
+ *   chưa xác nhận phiếu nào. Xếp hạng ngày giao đứng trước 'chưa về' để 3 nhánh ngày chạy được.
  */
 export const PO_LIST_SQL = `
 select
   o1.check_date as po_date, o.sheet_no as po_no, o.sheet_id as po_id,
   o.goods_no as mat_no, g.goods_name as mat_name, gt.goods_type as mat_type, gt.goods_type_desc as mat_type_desc,
-  o.sheet_qty as po_qty, sum(n.sheet_qty) as temp_rcv_qty, sum(n.sheet_qty1) as temp_foc_qty,
+  /* pur_notice = phiếu tạm nhập, đồng thời là phiếu kiểm IQC (1 bảng, 2 việc).
+     Chỉ phiếu đã xác nhận (n.sheet_sta = '1') mới tính là hàng đã về; phiếu còn ở
+     trạng thái '0' (chưa xác nhận) tách riêng ra cột pending_rcv_qty để UI nhắc. */
+  o.sheet_qty as po_qty,
+  sum(case when isnull(n.sheet_sta, '0') = '1' then n.sheet_qty else 0 end) as temp_rcv_qty,
+  sum(case when isnull(n.sheet_sta, '0') = '1' then n.sheet_qty1 else 0 end) as temp_foc_qty,
+  sum(case when isnull(n.sheet_sta, '0') <> '1' then n.sheet_qty else 0 end) as pending_rcv_qty,
   max(n1.sheet_date) as temp_rcv_date,
   o.su_del_date as su_reply_date,
   datediff(day, o.su_del_date, isnull(max(n1.sheet_date), getdate())) as late_date,
@@ -35,14 +50,45 @@ select
   case when (sum(n.sheet_qty) + sum(n.sheet_qty1)) > 0
        then ((sum(n.return_qty) + sum(n.return_qty1)) / (sum(n.sheet_qty) + sum(n.sheet_qty1))) * 100
        else 0 end as r_total_fail_qty,
+  /* Kết quả IQC của dòng PO, chỉ xét các phiếu tạm nhập ĐÃ XÁC NHẬN
+     (sheet_sta = '1'): 0 = chưa kiểm, 1 = đạt, 2 = không đạt (hàng lỗi / trả NCC),
+     3 = miễn kiểm. Nhiều phiếu lệch kết quả thì ưu tiên cái xấu nhất:
+     không đạt > miễn kiểm > đạt > chưa kiểm. Chưa xác nhận phiếu nào → null. */
   case
-    when max(n.sheet_no) is not null then N'Kiểm IQC'
-    when max(n.sheet_no) is null then 'Hang chua ve nha may'
+    when max(n.sheet_no) is null then null
+    when sum(case when isnull(n.sheet_sta, '0') = '1' then 1 else 0 end) = 0 then null
+    when sum(case when isnull(n.sheet_sta, '0') = '1'
+                   and isnull(cast(n.adj_result as int), 0) = 2 then 1 else 0 end) > 0 then 2
+    when sum(case when isnull(n.sheet_sta, '0') = '1'
+                   and isnull(cast(n.adj_result as int), 0) = 3 then 1 else 0 end) > 0 then 3
+    when sum(case when isnull(n.sheet_sta, '0') = '1'
+                   and isnull(cast(n.adj_result as int), 0) = 1 then 1 else 0 end) > 0 then 1
+    else 0
+  end as iqc_result,
+  /* Số dòng phiếu đã xác nhận mà QC CHƯA đồng ý (sheet_sta1 <> 1): dùng để chip
+     'Đạt' hiện thành 'Đạt · chờ QC duyệt'. */
+  sum(case when isnull(n.sheet_sta, '0') = '1'
+             and isnull(cast(n.sheet_sta1 as int), 0) <> 1 then 1 else 0 end) as qc_pending,
+  /* Trạng thái dòng PO. Thứ tự nhánh quan trọng:
+     1) có phiếu tạm nhập:
+        - chưa xác nhận phiếu nào (sheet_sta <> '1') → 'Cho xac nhan phieu'
+        - đã có phiếu xác nhận → 'Kiểm IQC' (chip hiện tiếp kết quả iqc_result)
+     2) chưa có phiếu → so ngày NCC hẹn giao (o.su_del_date) với hôm nay:
+        quá hạn → 'Lô hàng trễ hẹn'; đúng hôm nay → 'về hôm nay';
+        1–3 ngày tới → 'sắp về'; chưa có ngày hẹn hoặc còn xa → 'chưa về nhà máy'.
+     Bản trước để nhánh 'chưa về' đứng trước nên các nhánh ngày không bao giờ chạy. */
+  case
+    when max(n.sheet_no) is not null then
+      case when sum(case when isnull(n.sheet_sta, '0') = '1' then 1 else 0 end) = 0
+           then 'Cho xac nhan phieu'
+           else N'Kiểm IQC' end
     when datediff(day, o.su_del_date, getdate()) > 0 then 'Lo hang tre hen'
-    when datediff(day, o.su_del_date, getdate()) between -3 and -1 then 'Lo hang du kien sap ve'
     when datediff(day, o.su_del_date, getdate()) = 0 then 'Lo hang du kien ve hom nay'
-  else 'Lo hang chua giao' end as status_po,
-  (avg(n.sheet_pri) * sum(n.sheet_qty) * c.cur_rate) / c2.cur_rate as temp_rcv_usd,
+    when datediff(day, o.su_del_date, getdate()) between -3 and -1 then 'Lo hang du kien sap ve'
+    else 'Hang chua ve nha may'
+  end as status_po,
+  (avg(n.sheet_pri) * sum(case when isnull(n.sheet_sta, '0') = '1' then n.sheet_qty else 0 end)
+     * c.cur_rate) / c2.cur_rate as temp_rcv_usd,
   o.unit_no as po_unit_no, n.unit_no as temp_rcv_unit_no
 from pur_order2 o with (nolock)
 inner join pur_order1 o1 with(nolock) on o.sheet_no = o1.sheet_no
@@ -61,7 +107,6 @@ where
   and o.close_sw = 0
   and datediff(day, o.del_date, getdate()) between -30 and 30
   and o.sheet_sta = 1
-  and (n.adj_result <> 2 or n.adj_result is null)
   and o1.close_sw = 0
   and p.close_sw = 0
   and p1.close_sw = 0

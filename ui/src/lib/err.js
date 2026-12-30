@@ -5,7 +5,9 @@
  */
 const ERR_KEY = {
   NETWORK: 'stock.err.network',
+  TIMEOUT: 'stock.err.timeout',
   DB_OFF: 'stock.err.dbOff',
+  DB_BUSY: 'stock.err.dbBusy',
   SLOT_FULL: 'stock.up.err.slotFull',
   BAD_PCT: 'stock.up.err.pct',
   BAD_LOCATION: 'stock.up.err.locUnknown',

@@ -996,10 +996,35 @@
         "on": "2026-12-09",
         "by": "10260"
       }
+    ],
+    "GIF3-D1-1-5": [
+      {
+        "key": "POGI261209009|1|M12801N00006",
+        "po_no": "POGI261209009",
+        "po_id": 1,
+        "mat_no": "M12801N00006",
+        "mat_name": "Twill TW109656 Regular Finish SW_Foot Sole Pattern_Carters_A-65P35C 6.64oz- 58 inch cuttable width",
+        "lot": "",
+        "st_no": "",
+        "qty": 300,
+        "unit": "YD",
+        "pn_no": "",
+        "pn_id": null,
+        "src": "",
+        "usd_pri": null,
+        "usd_amt": null,
+        "rolls": null,
+        "boxes": null,
+        "color": "red,pink,orange,yellow",
+        "note": "TEST",
+        "at": "2026-12-30T03:51:38.960Z",
+        "on": "2026-12-30",
+        "by": "10260"
+      }
     ]
   },
   "fill": {
     "F3": {}
   },
-  "updatedAt": "2026-12-07T02:28:03.273Z"
+  "updatedAt": "2026-12-30T03:51:38.970Z"
 }

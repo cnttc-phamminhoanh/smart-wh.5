@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  X, Copy, ClipboardCheck, Boxes, CalendarDays, Layers, ChevronDown, Check,
+  X, Copy, ClipboardCheck, Boxes, CalendarDays, Layers, ChevronDown, Check, History,
 } from 'lucide-react';
 
 import StatusBadge from './StatusBadge.jsx';
@@ -48,6 +48,8 @@ export default function PoDetailDrawer({ row, onClose, onPutaway }) {
   const [putawayHint, setPutawayHint] = useState(false);
   /* null = đang tải, [] = chưa lên kệ */
   const [slots, setSlots] = useState(null);
+  /* Lịch sử từng lần xếp: mỗi đợt một dòng (ngày, ô, số lượng). */
+  const [logRows, setLogRows] = useState(null);
   /* Số lô của dòng PO: { lots, count, qty } — lấy từ phiếu báo nhận hàng bên ERP. */
   const [lotsData, setLotsData] = useState(null);
   const [lotsOpen, setLotsOpen] = useState(false);
@@ -58,6 +60,7 @@ export default function PoDetailDrawer({ row, onClose, onPutaway }) {
     if (!slotKey) return undefined;
     let alive = true;
     setSlots(null);
+    setLogRows(null);
     api
       .slotsOf(slotKey)
       .then((result) => {
@@ -65,6 +68,14 @@ export default function PoDetailDrawer({ row, onClose, onPutaway }) {
       })
       .catch(() => {
         if (alive) setSlots([]);
+      });
+    api
+      .placementLog(slotKey)
+      .then((result) => {
+        if (alive) setLogRows(Array.isArray(result?.items) ? result.items : []);
+      })
+      .catch(() => {
+        if (alive) setLogRows([]);
       });
     return () => {
       alive = false;
@@ -344,6 +355,49 @@ export default function PoDetailDrawer({ row, onClose, onPutaway }) {
               </div>
             )}
           </section>
+
+          {/* Lịch sử lên kệ: giữ lại TỪNG đợt (ngày xếp, ô, số lượng) thay vì chỉ tổng đang nằm trên ô.
+              Dòng chưa từng lên kệ thì không hiện khối này cho đỡ rối. */}
+          {(slots?.length ?? 0) > 0 || (logRows?.length ?? 0) > 0 ? (
+          <section className="pd-card">
+            <div className="pd-card-head">
+              <h5>
+                <History size={12} />
+                {t('wh.logTitle')}
+              </h5>
+              {logRows && logRows.length > 0 && (
+                <span className="pd-count">{logRows.length} {t('wh.logUnit')}</span>
+              )}
+            </div>
+            {logRows === null ? (
+              <span className="pd-empty">{t('data.loading')}</span>
+            ) : logRows.length === 0 ? (
+              <span className="pd-empty">{t('wh.logNone')}</span>
+            ) : (
+              <div className="pd-log-list">
+                {logRows.map((item, index) => (
+                  <div className="pd-log" data-kind={item.kind} key={`${item.at || ''}-${index}`}>
+                    <span className="pd-log-kind">
+                      {t(`wh.log.${item.kind}`)}
+                    </span>
+                    <span className="pd-log-qty">
+                      {formatNumber(item.qty)}
+                    </span>
+                    <span className="pd-log-loc">
+                      {item.kind === 'move' && item.moved_to
+                        ? `${item.loc} → ${item.moved_to}`
+                        : item.loc}
+                    </span>
+                    <span className="pd-log-at">
+                      {formatDate(item.placed_on || item.at)}
+                      {item.placed_by ? <i>{item.placed_by}</i> : null}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+          ) : null}
 
           {/* Các chỉ số phụ gom thành một hàng chip cho gọn */}
           <div className="pd-chips">

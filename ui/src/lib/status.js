@@ -48,6 +48,13 @@ const STATUS_MAP = [
     emoji: '⚠️',
   },
   {
+    match: ['cho xac nhan phieu', 'phieu cho xac nhan'],
+    labelKey: 'status.waitConfirm',
+    shortKey: 'status.waitConfirmShort',
+    tone: 'amber',
+    emoji: '⏳',
+  },
+  {
     match: ['dang doi kiem iqc', 'doi kiem iqc'],
     labelKey: 'status.waiting',
     shortKey: 'status.waitingShort',

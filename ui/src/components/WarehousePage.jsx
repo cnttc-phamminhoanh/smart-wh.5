@@ -12,6 +12,7 @@ import RequestInboundModal from './RequestInboundModal.jsx';
 import SettingsModal from './SettingsModal.jsx';
 import ShelfMoveModal from './ShelfMoveModal.jsx';
 import { RelChips } from './SlotRelChips.jsx';
+import { cachedWh, invalidateWh, loadWh } from '../lib/slotCache.js';
 import {
   colorHex, colorKeys, colorLabel, materialsText, WAREHOUSES, warehouseLabel, warehouseOfLoc, whLabel,
 } from '../lib/warehouse.js';
@@ -264,55 +265,27 @@ const SlotDrawer = memo(function SlotDrawer({
               key={entry.key}
               style={entry.color && colorHex(entry.color) ? { '--sw': colorHex(entry.color) } : undefined}
             >
+              {/* Hai nhóm con: dòng 1 = số PO + #ID + ngày (ngày ghim phải), dòng 2 = lô + kho.
+                  Trên máy tính hai nhóm "tan" vào một hàng (display:contents); trên điện thoại
+                  mỗi nhóm thành một hàng riêng nên ngày không bị đẩy xuống một mình. */}
               <div className="whd-item-top">
-                <span className="whd-po">{entry.po_no}</span>
-                {entry.po_id != null && <span className="whd-id">ID {entry.po_id}</span>}
-                {/* Số lô nằm ngay trên dòng đầu, theo thứ tự: số PO → ID → lô → kho. */}
-                {entry.lot && <span className="whd-lot" title={t('wh.lotHint')}>{entry.lot}</span>}
-                {/* Kho ERP của dòng hàng (101/122/154/306) — mỗi PO có thể nằm kho khác nhau. */}
-                {entry.st_no && (
-                  <span className="whd-wh" title={t('wh.stNoHint')}>
-                    {t('wh.kWh')} {whLabel(entry.st_no, t)}
-                  </span>
-                )}
-                {entry.on && (
-                  <span className="whd-date" data-future={entry.on > today}>{formatDate(entry.on)}</span>
-                )}
-                <span className="whd-actions">
-                  {/* Chuyển PO sang ô kệ khác — hiện chỉ mở giao diện chọn ô đích. */}
-                  <button
-                    type="button"
-                    className="whd-icon"
-                    onClick={() => onMove(entry)}
-                    disabled={busy}
-                    title={t('wh.moveBtn')}
-                    aria-label={t('wh.moveBtn')}
-                  >
-                    <ArrowRightLeft size={13} />
-                  </button>
-                  {/* Bỏ PO khỏi kệ: bấm lần đầu chỉ "lên đạn", bấm lần nữa mới xoá
-                      để tránh bấm nhầm sang ô bên cạnh. */}
-                  <button
-                    type="button"
-                    className="whd-icon is-danger"
-                    data-armed={armed === entry.key}
-                    onClick={() => {
-                      if (armed === entry.key) {
-                        clearTimeout(armTimer.current);
-                        setArmed('');
-                        onRemove(entry.key);
-                      } else {
-                        armRemove(entry.key);
-                      }
-                    }}
-                    disabled={busy}
-                    title={armed === entry.key ? t('wh.removeConfirmHint') : t('wh.removeOne')}
-                    aria-label={t('wh.removeOne')}
-                  >
-                    {armed === entry.key
-                      ? <span className="whd-armed">{t('wh.removeConfirm')}</span>
-                      : <Trash2 size={13} />}
-                  </button>
+                <span className="whd-top-main">
+                  <span className="whd-po">{entry.po_no}</span>
+                  {/* Số ID in kiểu #123 cho gọn, không kèm chữ "ID" — đọc nhanh hơn trên điện thoại. */}
+                  {entry.po_id != null && <span className="whd-id">#{entry.po_id}</span>}
+                  {entry.on && (
+                    <span className="whd-date" data-future={entry.on > today}>{formatDate(entry.on)}</span>
+                  )}
+                </span>
+                <span className="whd-top-loc">
+                  {/* Số lô nằm ngay trên dòng đầu, theo thứ tự: số PO → ID → lô → kho. */}
+                  {entry.lot && <span className="whd-lot" title={t('wh.lotHint')}>{entry.lot}</span>}
+                  {/* Kho ERP của dòng hàng (101/122/154/306) — mỗi PO có thể nằm kho khác nhau. */}
+                  {entry.st_no && (
+                    <span className="whd-wh" title={t('wh.stNoHint')}>
+                      {t('wh.kWh')} {whLabel(entry.st_no, t)}
+                    </span>
+                  )}
                 </span>
               </div>
 
@@ -381,6 +354,47 @@ const SlotDrawer = memo(function SlotDrawer({
                   {entry.note && <span className="whd-chip is-note is-long">{entry.note}</span>}
                 </div>
               )}
+
+              {/* Hai thao tác trên PO nằm ở CUỐI thẻ, canh phải — trước đây để ở dòng đầu
+                  nên chen vào số PO/số lô, trên điện thoại nhìn rất chật. */}
+              <div className="whd-item-foot">
+                {/* Chuyển PO sang ô kệ khác — hiện chỉ mở giao diện chọn ô đích. */}
+                <button
+                  type="button"
+                  className="whd-act"
+                  onClick={() => onMove(entry)}
+                  disabled={busy}
+                  title={t('wh.moveBtn')}
+                  aria-label={t('wh.moveBtn')}
+                >
+                  <ArrowRightLeft size={12} />
+                  <span className="whd-act-t">{t('wh.moveShort')}</span>
+                </button>
+                {/* Bỏ PO khỏi kệ: bấm lần đầu chỉ "lên đạn", bấm lần nữa mới xoá
+                    để tránh bấm nhầm sang ô bên cạnh. */}
+                <button
+                  type="button"
+                  className="whd-act is-danger"
+                  data-armed={armed === entry.key}
+                  onClick={() => {
+                    if (armed === entry.key) {
+                      clearTimeout(armTimer.current);
+                      setArmed('');
+                      onRemove(entry.key);
+                    } else {
+                      armRemove(entry.key);
+                    }
+                  }}
+                  disabled={busy}
+                  title={armed === entry.key ? t('wh.removeConfirmHint') : t('wh.removeOne')}
+                  aria-label={t('wh.removeOne')}
+                >
+                  <Trash2 size={12} />
+                  <span className="whd-act-t">
+                    {armed === entry.key ? t('wh.removeConfirm') : t('wh.removeShort')}
+                  </span>
+                </button>
+              </div>
             </div>
           ))}
         </div>
@@ -439,52 +453,63 @@ const cellOfLoc = (loc) => {
 const PeekSlot = memo(function PeekSlot({
   wh, loc, today, onBack, onClose, onOpenPeek, onChanged, onRequestInbound,
 }) {
-  const [items, setItems] = useState(null);
-  const [filled, setFilled] = useState(0);
+  const key = `${wh}|${loc}`;
+  /* Lấy đúng ô + mức đầy từ dữ liệu sơ đồ của kho chứa nó (ô có thể thuộc kho khác kho đang mở). */
+  const snapOf = (data, at) => ({
+    list: Array.isArray(data?.slots?.[at]) ? data.slots[at] : [],
+    fill: Number(data?.fill?.[at]) || 0,
+  });
+
+  /* Đọc bộ nhớ ngay trong lúc vẽ: bấm sang ô cùng lô đã xem thì nội dung có sẵn tức thì,
+     không còn cảnh "khung trống rồi phình ra" làm giật. */
+  const [state, setState] = useState(() => {
+    const snap = cachedWh(wh) ? snapOf(cachedWh(wh), loc) : null;
+    return { key, items: snap ? snap.list : null, filled: snap ? snap.fill : 0 };
+  });
+  if (state.key !== key) {
+    const snap = cachedWh(wh) ? snapOf(cachedWh(wh), loc) : null;
+    setState({ key, items: snap ? snap.list : null, filled: snap ? snap.fill : 0 });
+  }
+  const { items, filled } = state;
   const [busy, setBusy] = useState(false);
 
-  /* Đọc đúng ô + mức đầy của ô trong sơ đồ của kho chứa nó (ô có thể thuộc kho khác kho đang mở). */
-  const readSlot = useCallback(async () => {
-    const data = await api.warehouse(wh).catch(() => null);
-    return {
-      list: Array.isArray(data?.slots?.[loc]) ? data.slots[loc] : [],
-      fill: Number(data?.fill?.[loc]) || 0,
-    };
-  }, [wh, loc]);
+  const apply = useCallback((snap) => {
+    setState((prev) => ({ ...prev, items: snap.list, filled: snap.fill }));
+  }, []);
 
   useEffect(() => {
     let alive = true;
-    readSlot().then(({ list, fill }) => {
-      if (!alive) return;
-      setItems(list);
-      setFilled(fill);
-    });
+    setBusy(false);
+    loadWh(wh)
+      .then((data) => { if (alive) apply(snapOf(data, loc)); })
+      .catch(() => {});
     return () => { alive = false; };
-  }, [readSlot]);
+  }, [wh, loc, apply]);
 
   /* Đọc lại sau khi ghi lỗi: trả khung về đúng dữ liệu thật thay vì số vừa đoán. */
   const reload = useCallback(async () => {
-    const { list, fill } = await readSlot();
-    setItems(list);
-    setFilled(fill);
-  }, [readSlot]);
+    const data = await loadWh(wh, { force: true });
+    apply(snapOf(data, loc));
+  }, [wh, loc, apply]);
 
   const saveFill = useCallback(async (locCode, pct) => {
-    setFilled(pct);
+    setState((prev) => ({ ...prev, filled: pct }));
     try {
       await api.setSlotFill(wh, locCode, pct);
+      invalidateWh(wh);
     } catch {
       reload();
     }
   }, [wh, reload]);
 
-  const removeOne = useCallback(async (locCode, key) => {
+  const removeOne = useCallback(async (locCode, key2) => {
     if (busy) return;
     setBusy(true);
     try {
-      const result = await api.removeFromShelfSlot(wh, locCode, [key]);
+      const result = await api.removeFromShelfSlot(wh, locCode, [key2]);
       const left = result.items ?? [];
-      setItems(left);
+      invalidateWh(wh);
+      apply({ list: left, fill: filled });
       if (left.length === 0) onBack();
       onChanged?.();
     } catch {
@@ -492,7 +517,7 @@ const PeekSlot = memo(function PeekSlot({
     } finally {
       setBusy(false);
     }
-  }, [wh, busy, reload, onBack, onChanged]);
+  }, [wh, busy, filled, reload, apply, onBack, onChanged]);
 
   if (items === null) {
     /* Khung chờ phải cùng khuôn với khung thật: trước đây chỉ hiện một thanh tiêu đề
@@ -975,6 +1000,7 @@ function WarehousePage({ reloadKey = 0, active = true, dataMode = 'db', focus = 
         if (!current) return current;
         const next = { ...current.slots };
         const nextFill = { ...(current.fill ?? {}) };
+        invalidateWh(wh);
         if ((result.items ?? []).length) next[loc] = result.items;
         else {
           delete next[loc];
@@ -1010,6 +1036,8 @@ function WarehousePage({ reloadKey = 0, active = true, dataMode = 'db', focus = 
   /** Dời xong: cập nhật sơ đồ, khoanh ô mới rồi mở ngăn kéo ô đó. */
   const movedDone = useCallback((result, toLoc) => {
     const fromLoc = result?.from ?? '';
+    /* Dời PO xong thì bản nhớ của kho này đã cũ, bỏ đi để lần mở sau đọc số mới. */
+    invalidateWh(wh);
     setData((current) => {
       if (!current) return current;
       const next = { ...current.slots };
@@ -1031,12 +1059,13 @@ function WarehousePage({ reloadKey = 0, active = true, dataMode = 'db', focus = 
     if (cell) setOpenRacks((current) => new Set([...current, cell.rack]));
     setOpenLoc(toLoc);
     onChanged?.();
-  }, [cellByLoc, onChanged]);
+  }, [wh, cellByLoc, onChanged]);
   /** Lưu mức đầy của ô đang mở (hộp thoại tự chờ 0,4s sau lần kéo cuối rồi mới gọi). */
   const saveFill = useCallback(async (loc, pct) => {
     if (!loc) return;
     try {
       await api.setSlotFill(wh, loc, pct);
+      invalidateWh(wh);
       setData((current) => {
         if (!current) return current;
         const next = { ...(current.fill ?? {}) };
@@ -1406,7 +1435,6 @@ function WarehousePage({ reloadKey = 0, active = true, dataMode = 'db', focus = 
               không mở thêm lớp/trang mới. Nút ← quay về ô trước đó. */}
           {peekTop ? (
             <PeekSlot
-              key={`${peekTop.wh}|${peekTop.loc}`}
               wh={peekTop.wh}
               loc={peekTop.loc}
               today={todayIso}
@@ -1484,3 +1512,5 @@ function WarehousePage({ reloadKey = 0, active = true, dataMode = 'db', focus = 
 /* Sơ đồ kho giữ nguyên trong DOM khi chuyển tab: bọc memo để đổi bộ lọc bên danh sách PO
    không phải vẽ lại toàn bộ hàng nghìn ô. */
 export default memo(WarehousePage);
+
+

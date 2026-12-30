@@ -92,9 +92,10 @@ export const buildPoWorkbook = async ({
   shelf = false,
   userShelf = [],
   shortage = false,
+  placedKeys = null,
 } = {}) => {
   const language = ['vi', 'en', 'zh'].includes(String(lang)) ? String(lang) : 'vi';
-  const rows = await getPoRowsForExport({ userGroups, q, type, ncc, shelf, userShelf, shortage });
+  const rows = await getPoRowsForExport({ userGroups, q, type, ncc, shelf, userShelf, shortage, placedKeys });
 
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'Smart WH';

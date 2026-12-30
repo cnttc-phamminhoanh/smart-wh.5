@@ -6,7 +6,7 @@ import {
   approveIssue, issueDetail, issueSummary, listIssues, markIssueSeen, syncIssueNotices,
 } from './issue.mjs';
 import { listNotices, markNoticesRead, sendInboundRequest } from './notices.mjs';
-import { getPoDetail, getPoList, searchGoodsTypes } from './po-service.mjs';
+import { attachPlacedQty, getPoDetail, getPoList, searchGoodsTypes } from './po-service.mjs';
 import { buildFailWorkbook } from './fail-export.mjs';
 import { buildKpiWorkbook } from './kpi-export.mjs';
 import { buildPoWorkbook } from './po-export.mjs';
@@ -28,6 +28,7 @@ import * as accounts from './users.mjs';
 import { config, useBiDatabase, useDatabase } from './config.mjs';
 import { sqlData } from './data-mode.mjs';
 import { getLocInfo, getQrSheet, getWarehouse, lotSlots, moveEntry, normalizeWarehouse, placeEntries, placementsByKey, placementsOfUser, removeEntries, removeLotFromSlots, removeOwnPlacements, setSlotFill, WAREHOUSES } from './warehouse.mjs';
+import { readPlacementLog } from './placement-log.mjs';
 import { mosOf, tempReceiptsOf } from './lot-extra.mjs';
 import { getDashboard, getDemoKpi, getDetail } from './dashboard.mjs';
 import { warmReceipts, refreshReceipts } from './dashboard-receipts.mjs';
@@ -272,6 +273,24 @@ apiRouter.get('/po/lots', async (req, res, next) => {
     }
     const result = await lotsOfPo({ poNo, matNo });
     res.json({ po_no: poNo, mat_no: matNo, ...result });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * Lịch sử lên kệ / dời ô / bỏ khỏi kệ của một dòng PO (mỗi lần thao tác một dòng).
+ * Bảng chưa tạo thì trả danh sách rỗng kèm `pending: true` để giao diện biết mà không báo lỗi.
+ */
+apiRouter.get('/po/placement-log', async (req, res, next) => {
+  try {
+    const key = String(req.query?.key || '').trim();
+    if (!key) {
+      res.status(400).json({ error: { code: 'BAD_KEY', message: 'Thiếu khoá PO.' } });
+      return;
+    }
+    const items = await readPlacementLog(key, req.query?.limit);
+    res.json({ key, items, pending: items.length === 0 });
   } catch (error) {
     next(error);
   }
@@ -1043,7 +1062,7 @@ apiRouter.post('/stock/unplace', requireWrite, async (req, res) => {
 apiRouter.put('/warehouse/:wh/move', requireWrite, async (req, res) => {
   const wh = normalizeWarehouse(req.params.wh ?? req.body?.wh);
   try {
-    const result = await moveEntry(wh, req.body?.from, req.body?.to, req.body?.key);
+    const result = await moveEntry(wh, req.body?.from, req.body?.to, req.body?.key, req.body?.qty);
     const warehouse = await getWarehouse(wh);
     res.json({ ...result, warehouse: warehouse.stats, wh });
   } catch (error) {
@@ -1118,6 +1137,7 @@ apiRouter.get('/po-export', requireWrite, async (req, res, next) => {
       shelf: onShelf,
       userShelf: onShelf ? await shelfOfUser(req.user) : [],
       shortage: req.query.short === '1',
+      placedKeys: onShelf ? null : await placementsAllByKey(),
     });
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
@@ -1138,5 +1158,5 @@ apiRouter.get('/po-detail', async (req, res) => {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Không tìm thấy PO' } });
     return;
   }
-  res.json({ row });
+  res.json({ row: attachPlacedQty(row, await placementsAllByKey()) });
 });

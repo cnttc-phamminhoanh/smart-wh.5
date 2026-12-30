@@ -27,6 +27,24 @@ const BOARD_TTL = 60000;
 let boardCache = null;
 let boardAt = 0;
 
+/* Phiếu đã bấm "Xem" một lần thì thôi nhắc lại trên máy này — tránh việc mở hộp
+   lần nào cũng thấy đúng một thông báo cũ. Dòng vẫn được tô sáng vì vẫn là phiếu mới. */
+const SEEN_KEY = 'swh.nb.movedSeen';
+const readSeen = () => {
+  try {
+    const raw = window.localStorage.getItem(SEEN_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(list) ? list.map(String) : []);
+  } catch {
+    return new Set();
+  }
+};
+const writeSeen = (set) => {
+  try {
+    window.localStorage.setItem(SEEN_KEY, JSON.stringify([...set].slice(-200)));
+  } catch { /* trình duyệt chặn lưu thì thôi, chỉ mất phần nhắc lại */ }
+};
+
 /**
  * Hộp "Luồng nhập kho": bấm nhóm chip kho trên thẻ "Kệ hàng trống" để mở.
  *
@@ -47,7 +65,7 @@ export default function InboundBoardModal({ onClose }) {
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [moved, setMoved] = useState([]);
-  const [movedSeen, setMovedSeen] = useState(false);
+  const [seen, setSeen] = useState(readSeen);
   const alive = useRef(true);
 
   const load = useCallback(async (force = false, silent = false) => {
@@ -97,6 +115,17 @@ export default function InboundBoardModal({ onClose }) {
   const steps = data?.steps ?? {};
   const activeStep = STEP_OF_TAB[tab] ?? 1;
   const movedSet = useMemo(() => new Set(moved), [moved]);
+
+  /* Thông báo chỉ nhắc những phiếu chưa bấm "Xem" trên máy này. */
+  const movedNew = useMemo(() => moved.filter((sheet) => !seen.has(sheet)), [moved, seen]);
+
+  const markMovedSeen = () => {
+    const next = new Set(seen);
+    moved.forEach((sheet) => next.add(sheet));
+    setSeen(next);
+    writeSeen(next);
+    setTab('kho');
+  };
 
   /* Lọc theo ô tìm kiếm ngay trên máy: danh sách mỗi lần chỉ vài trăm dòng. */
   const rows = useMemo(() => {
@@ -175,6 +204,9 @@ export default function InboundBoardModal({ onClose }) {
           {/* Điểm sáng chạy dọc vạch tới bước đang xem — một lần mỗi lần đổi tab,
               không nhấp nháy lặp lại. Vị trí do CSS tính theo --nb-pos. */}
           <span className="nb-spark" aria-hidden="true" />
+          {/* Điểm sáng nhỏ chạy từ bước 1 sang bước 4 theo vòng lặp: dải bước vẫn
+              "đang chảy" khi người dùng ngồi yên, không cần đổi tab mới thấy động. */}
+          <span className="nb-flow" aria-hidden="true" />
           {STEPS.map((step, index) => {
             const state = index < activeStep ? 'done' : (index === activeStep ? 'now' : 'next');
             return (
@@ -213,8 +245,8 @@ export default function InboundBoardModal({ onClose }) {
               >
                 {t(item.label)}
                 <i>{item.data?.ok ? t('nb.step.unit', { n: formatNumber(item.data.sheets) }) : '—'}</i>
-                {item.key === 'kho' && moved.length > 0 && (
-                  <span className="nb-tab-new" title={t('nb.moved.title', { n: moved.length })}>{moved.length}</span>
+                {item.key === 'kho' && movedNew.length > 0 && (
+                  <span className="nb-tab-new" title={t('nb.moved.title', { n: movedNew.length })}>{movedNew.length}</span>
                 )}
               </button>
             ))}
@@ -240,17 +272,17 @@ export default function InboundBoardModal({ onClose }) {
 
           {/* Phiếu vừa được QA/QC duyệt xong và chuyển sang Kho — báo ngay trên đầu hộp,
               bấm "Xem" là nhảy sang tab Kho và tô sáng đúng những phiếu đó. */}
-          {!error && !warn && moved.length > 0 && (
-            <div className="nb-moved" data-seen={movedSeen ? 'true' : undefined}>
+          {!error && !warn && movedNew.length > 0 && (
+            <div className="nb-moved">
               <span className="nb-moved-ic" aria-hidden="true"><Sparkles size={14} /></span>
               <div className="nb-moved-txt">
-                <strong>{t('nb.moved.title', { n: moved.length })}</strong>
+                <strong>{t('nb.moved.title', { n: movedNew.length })}</strong>
                 <span>{t('nb.moved.hint')}</span>
               </div>
               <button
                 type="button"
                 className="nb-moved-go"
-                onClick={() => { setTab('kho'); setMovedSeen(true); }}
+                onClick={markMovedSeen}
               >
                 {t('nb.moved.view')}
                 <ArrowRight size={12} />

@@ -30,12 +30,30 @@ const makePool = (db) => new sql.ConnectionPool({
   ...buildAuth(db),
 });
 
+/**
+ * Gắn chỗ nghe lỗi cho pool.
+ *
+ * Vì sao bắt buộc: pool là một EventEmitter của Node. Khi kết nối SQL Server bị rớt giữa
+ * chừng (mạng chập, máy chủ SQL khởi động lại, proxy cắt kết nối rảnh), driver phát ra sự
+ * kiện 'error'. Nếu không ai nghe, Node biến nó thành lỗi không bắt được và CẢ tiến trình
+ * chết ngay — đúng kiểu "web đứng đột ngột" từng gặp. Chỉ cần một chỗ nghe là kết nối được
+ * thay bằng kết nối mới, máy chủ vẫn chạy.
+ */
+const watchPool = (pool, label) => {
+  pool.on('error', (error) => {
+    console.warn(`[db] ${label} pool báo lỗi: ${error?.message ?? error}`);
+  });
+};
+
+
 /* Tạo pool khi cần, giữ lại promise để mọi request dùng chung một lần bắt tay. */
-const lazyPool = (db) => {
+const lazyPool = (db, label) => {
   let promise = null;
   const get = () => {
     if (!promise) {
-      promise = makePool(db).connect().catch((error) => {
+      const pool = makePool(db);
+      watchPool(pool, label);
+      promise = pool.connect().catch((error) => {
         promise = null;
         throw error;
       });
@@ -50,8 +68,8 @@ const lazyPool = (db) => {
   return { get, close };
 };
 
-const erp = lazyPool(config.db);
-const bi = lazyPool(config.biDb);
+const erp = lazyPool(config.db, 'ERP');
+const bi = lazyPool(config.biDb, 'tồn kho');
 
 const runOn = async (poolGetter, text, params = {}) => {
   const pool = await poolGetter();

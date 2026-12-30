@@ -10,7 +10,12 @@ import { apiRouter } from './routes.mjs';
 import { warmStock } from './dashboard-stock.mjs';
 import { startStockSync } from './stock-sync.mjs';
 import { demoStore } from './demo-store.mjs';
+import { installLifecycle, slowRequestLogger } from './lifecycle.mjs';
 import { isHttpsRequest } from './net.mjs';
+
+/* Bật "hộp đen" trước mọi thứ khác: từ đây về sau, mọi lỗi không ai bắt đều để lại dấu
+   trong log (kèm RAM), thay vì chỉ một dòng "Failed running" không rõ nguyên nhân. */
+installLifecycle();
 
 const app = express();
 
@@ -18,6 +23,8 @@ const app = express();
 app.disable('x-powered-by');
 
 app.set('trust proxy', 1);
+app.use(slowRequestLogger);
+
 app.use(cors({ origin: config.corsOrigin, credentials: true }));
 app.use(express.json({ limit: '1mb' }));
 
