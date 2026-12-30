@@ -16706,6 +16706,7 @@ button.pk-date:hover {
 .stk-ded {
   border:1px solid var(--line); border-radius:14px;
   background:#fff; padding:10px 12px; display:flex; flex-direction:column; gap:8px;
+  box-shadow:0 1px 3px rgba(31,24,48,.06);
 }
 .stk-ded-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .stk-ded-name { font-size:11.5px; font-style:normal; color:var(--muted); }
@@ -16739,6 +16740,21 @@ button.pk-date:hover {
 .stk-ded-foot em.ok { color:#0f7b4f; }
 .stk-ded-foot em.warn { color:#b45309; }
 .stk-ded-foot .stk-btn { margin-left:auto; }
+.stk-slot-group { display:flex; flex-direction:column; gap:8px; }
+.stk-slot-group-title {
+  margin:2px 0 0; font-size:12px; font-weight:800; letter-spacing:.02em;
+  color:var(--ink-2);
+}
+.stk-inc-table tr.pick { cursor:pointer; }
+.stk-inc-table .stk-unk-num { width:96px; }
+.stk-inc-remove {
+  display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px;
+  margin-left:6px; border:none; background:transparent; color:#a3231d; cursor:pointer;
+}
+.stk-inc-remove:hover { color:#7f1d1d; }
+.stk-inc-summary { display:flex; align-items:center; gap:10px; flex:1 1 auto; flex-wrap:wrap; }
+.stk-inc-summary > span { font-size:11.5px; font-weight:700; color:var(--ink-2); }
+.stk-inc-summary b { color:var(--ink); font-variant-numeric:tabular-nums; }
 
 /*
  * Chờ xử lý (đang đọc file / đang ghi): chấm nhỏ nở ra từ tâm như pháo hoa.
@@ -17034,6 +17050,10 @@ button.pk-date:hover {
 .stk-notif-pane .stk-sheet { width:100%; height:100%; max-height:none; border-radius:0; box-shadow:none; animation:none; z-index:auto; }
 .stk-notif-pane .stk-sheet-head { display:none; }
 .stk-notif-pane .stk-sheet-body { padding:12px 16px; }
+.stk-slot-list {
+  flex:1 1 auto; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:10px;
+  padding:12px 16px;
+}
 
 /* ============================================================
    Hộp thoại & bảng trên điện thoại / iPad

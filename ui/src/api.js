@@ -280,6 +280,15 @@ export const api = {
     body: JSON.stringify({ picks }),
   }).then((res) => { clearCountCache(); return res; }),
 
+  /** Việc chờ chọn ô kệ để nhận thêm tồn (lô nằm nhiều ô, tồn tăng) — hộp thông báo của màn cập nhật tồn. */
+  stockIncreaseTasks: () => readCount('/api/stock/increase-tasks'),
+
+  /** Chốt việc: cộng đúng các ô đã chọn. `picks` = [{ loc, qty }]. */
+  resolveIncreaseTask: ({ id, picks }) => request(`/api/stock/increase-tasks/${id}/resolve`, {
+    method: 'POST',
+    body: JSON.stringify({ picks }),
+  }).then((res) => { clearCountCache(); return res; }),
+
   /** Lô đã lên kệ mà chưa ghi kho (nhập chính thức tách 101/122) — chờ thủ kho khai ô × kho. */
   stockStTasks: () => readCount('/api/stock/st-tasks'),
 

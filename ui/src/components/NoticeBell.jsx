@@ -70,12 +70,13 @@ export default function NoticeBell({
   if (!enabled) return null;
 
   const stockDed = Number(stock?.ded) || 0;
+  const stockInc = Number(stock?.inc) || 0;
   const stockSt = Number(stock?.st) || 0;
-  const stockTotal = stockDed + stockSt;
+  const stockTotal = stockDed + stockInc + stockSt;
 
-  /* 2 việc tồn kho hiện chung hộp này; bấm là mở đúng tab trong cửa "Thông báo". */
+  /* Các việc tồn kho hiện chung hộp này; bấm là mở đúng tab trong cửa "Thông báo". */
   const stockRows = [
-    { tab: 'ded', n: stockDed, Icon: Layers, text: 'stock.bell.ded', sub: 'stock.bell.dedSub' },
+    { tab: 'ded', n: stockDed + stockInc, Icon: Layers, text: 'stock.bell.ded', sub: 'stock.bell.dedSub' },
     { tab: 'st', n: stockSt, Icon: Boxes, text: 'stock.bell.st', sub: 'stock.bell.stSub' },
   ].filter((row) => row.n > 0);
 
