@@ -233,7 +233,11 @@ export default function PoListPage({
         if (current === requestId.current) setError(err.message);
       })
       .finally(() => {
-        if (current === requestId.current && !silent) setLoading(false);
+        /* Luôn tắt cờ tải của lượt MỚI NHẤT, kể cả lượt làm mới ngầm (silent).
+           Trước đây lượt ngầm không tắt cờ: nếu nó cắt ngang một lượt tải thường
+           (vừa đổi bộ lọc, vừa quay lại tab) thì bảng bị kẹt ở trạng thái đang tải
+           và mờ đi mãi cho tới khi tải lại trang. */
+        if (current === requestId.current) setLoading(false);
       });
 
     return () => controller.abort();

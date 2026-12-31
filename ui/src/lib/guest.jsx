@@ -44,9 +44,14 @@ function useGuestShield(on) {
       if (key === 'f12' || ((event.ctrlKey || event.metaKey) && event.shiftKey && ['i', 'j', 'c'].includes(key))) stop(event);
     };
     /* Rời cửa sổ (mở công cụ chụp ảnh, đổi sang app khác) thì làm mờ nội dung.
-       Chỉ là cách hạn chế chụp lén, không chặn được phím chụp màn hình của hệ điều hành. */
+       Chỉ là cách hạn chế chụp lén, không chặn được phím chụp màn hình của hệ điều hành.
+
+       Trước đây chỉ bỏ mờ khi cửa sổ được focus LẠI và trang đang hiện — nếu người dùng
+       quay về bằng cách bấm chuột (không phát sinh focus) hoặc lúc trang vừa bị ẩn,
+       cờ "đi vắng" kẹt lại và cả giao diện mờ vĩnh viễn. Giờ bỏ mờ ngay khi có bất kỳ
+       thao tác nào của người dùng (chạm, gõ phím, cửa sổ hiện lại). */
     const away = () => { root.dataset.away = '1'; };
-    const back = () => { if (!document.hidden) delete root.dataset.away; };
+    const back = () => { delete root.dataset.away; };
     const onVisibility = () => (document.hidden ? away() : back());
 
     document.addEventListener('copy', stopUnlessField, true);
@@ -57,6 +62,7 @@ function useGuestShield(on) {
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('blur', away);
     window.addEventListener('focus', back);
+    document.addEventListener('pointerdown', back, true);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       document.removeEventListener('copy', stopUnlessField, true);
@@ -67,6 +73,7 @@ function useGuestShield(on) {
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('blur', away);
       window.removeEventListener('focus', back);
+      document.removeEventListener('pointerdown', back, true);
       document.removeEventListener('visibilitychange', onVisibility);
       delete root.dataset.guest;
       delete root.dataset.away;

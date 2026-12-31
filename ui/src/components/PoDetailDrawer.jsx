@@ -186,6 +186,9 @@ export default function PoDetailDrawer({ row, onClose, onPutaway }) {
     && Number(row.fail_foc_qty ?? 0) === 0
     && Number(row.r_fail_qty ?? 0) === 0
     && Number(row.r_fail_foc_qty ?? 0) === 0;
+  /* Đã kiểm = có hàng thực sự về (có số lượng tạm nhập hoặc có phiếu tạm nhập).
+     Chưa về thì mọi chỉ số lỗi đều 0 một cách vô nghĩa — không được kết luận "không lỗi". */
+  const inspected = received > 0 || (lotsData?.temps?.length ?? 0) > 0;
 
   const copy = async () => {
     try {
@@ -213,7 +216,11 @@ export default function PoDetailDrawer({ row, onClose, onPutaway }) {
             <h3 className="pd-no">{row.po_no}</h3>
             <div className="pd-head-tags">
               <span className="pd-idtag">ID #{row.po_id}</span>
-              <StatusBadge status={row.status_po} />
+              <StatusBadge
+                status={row.status_po}
+                iqc={row.iqc_result}
+                qcPending={row.qc_pending}
+              />
             </div>
           </div>
           <div className="pd-head-tools">
@@ -252,14 +259,13 @@ export default function PoDetailDrawer({ row, onClose, onPutaway }) {
               <b className="pd-kpi-val">{formatQty(row.po_qty, row.po_unit_no)}</b>
             </div>
             <div className="pd-kpi">
-              <span className="pd-kpi-key">{t('col.tempRcvQty')}</span>
-              <b className="pd-kpi-val">{formatQty(row.temp_rcv_qty, row.temp_rcv_unit_no)}</b>
-              <span className="pd-kpi-sub">{percent}% {t('drawer.ofPo')}</span>
-            </div>
-            <div className="pd-kpi">
               <span className="pd-kpi-key">{t('drawer.onShelf')}</span>
               <b className="pd-kpi-val">{formatQty(placedQty, row.po_unit_no)}</b>
               <span className="pd-kpi-sub">{placedPercent}% {t('drawer.ofPo')}</span>
+            </div>
+            <div className="pd-kpi">
+              <span className="pd-kpi-key">{t('drawer.notOnShelf')}</span>
+              <b className="pd-kpi-val">{formatQty(Math.max(poQty - placedQty, 0), row.po_unit_no)}</b>
             </div>
           </div>
 
@@ -272,7 +278,14 @@ export default function PoDetailDrawer({ row, onClose, onPutaway }) {
                 <AlertTriangle size={12} />
                 {t('drawer.quality')}
               </h5>
-              {allFailZero ? <span className="pd-ok">{t('drawer.noFail')}</span> : null}
+              {/* "Không có hàng lỗi" chỉ được nói khi hàng đã thực sự về và đã kiểm.
+                  Hàng chưa về (chưa có đơn tạm nhập, chưa nhận) thì ghi rõ là chưa kiểm,
+                  để người xem không tưởng hàng đã kiểm mà không lỗi. */}
+              {!inspected ? (
+                <span className="pd-muted-tag">{t('drawer.notInspected')}</span>
+              ) : allFailZero ? (
+                <span className="pd-ok">{t('drawer.noFail')}</span>
+              ) : null}
             </div>
             <div className="pd-q">
               <div className="pd-q-item" data-tone={failValue > 0 ? 'bad' : undefined}>
@@ -298,17 +311,16 @@ export default function PoDetailDrawer({ row, onClose, onPutaway }) {
             </div>
           </section>
 
-          {/* Đơn tạm nhập: mỗi phiếu một dòng (mã phiếu · số lượng · ngày), số lô xuống
-              hàng riêng có nhãn, tiền nằm góc phải tiêu đề. Không in lại tổng số lượng —
-              ô "SL tạm nhập" ngay trên đã có, in nữa là trùng. */}
+          {/* Đơn tạm nhập: một khối bảng có cột nhãn cố định nên mọi con số xếp thẳng hàng.
+              Ba hàng: SL tạm nhập · Số lô · Phiếu. Tiền nằm góc phải tiêu đề.
+              Không lặp lại tổng số lượng — hàng đầu đã có. */}
           <section className="pd-card pd-temps">
             <div className="pd-card-head">
               <h5>
                 <Boxes size={12} />
                 {t('drawer.temps')}
-                {lotsData && temps.length > 0 ? <b className="pd-num">{temps.length}</b> : null}
               </h5>
-              {lotsData && temps.length > 0 && Number(row.temp_rcv_usd) > 0 ? (
+              {lotsData && Number(row.temp_rcv_usd) > 0 ? (
                 <span className="pd-money">
                   <i>{t('drawer.value')}</i>
                   <b>{formatUsd(row.temp_rcv_usd)}</b>
@@ -318,74 +330,91 @@ export default function PoDetailDrawer({ row, onClose, onPutaway }) {
 
             {lotsData === null ? (
               <span className="pd-empty">{t('data.loading')}</span>
-            ) : temps.length === 0 && lots.length === 0 ? (
-              /* Không có đơn tạm nhập và cũng không có lô: một dòng thay cho hai dòng trống. */
-              <span className="pd-empty">{t('drawer.tempNone')}</span>
             ) : (
-              <>
-                {temps.length === 0 ? (
-                  <span className="pd-empty">{t('drawer.tempNone')}</span>
-                ) : (
-                  <>
-                    <div className="pd-receipts" data-open={tempsOpen}>
-                      {tempShown.map((item) => (
-                        <div className="pd-receipt" key={item.no}>
-                          <span className="pd-receipt-no">{item.no}</span>
-                          {item.done ? (
-                            <span className="pd-receipt-ok" title={t('drawer.tempChecked')}>
-                              <Check size={10} />
-                            </span>
-                          ) : null}
-                          <span className="pd-receipt-qty">{formatNumber(item.qty)}<i>{item.unit}</i></span>
-                          {item.at ? <span className="pd-receipt-at">{formatDate(item.at)}</span> : null}
-                        </div>
-                      ))}
-                    </div>
-                    {temps.length > LOT_PREVIEW && (
-                      <button type="button" className="pd-lot-more" onClick={() => setTempsOpen((v) => !v)}>
-                        <ChevronDown size={12} data-open={tempsOpen} />
-                        {tempsOpen ? t('drawer.lotLess') : t('drawer.lotMore', { n: temps.length - LOT_PREVIEW })}
-                      </button>
-                    )}
-                  </>
-                )}
-
-                {/* Số lô: nhãn nhỏ bên trái, các chip "mã lô + số lượng" bên phải. */}
-                <div className="pd-lot-row">
-                  <span className="pd-lot-key">
-                    {t('drawer.lots')}
-                    {lots.length > 0 ? <b className="pd-num">{lots.length}</b> : null}
-                  </span>
-                  {lots.length === 0 ? (
-                    <span className="pd-sub-note">{t('drawer.lotNoneShort')}</span>
-                  ) : (
-                    <div className="pd-lotchips">
-                      {lotShown.map((item) => (
-                        <span
-                          className="pd-lotchip"
-                          key={item.lot}
-                          data-on={item.checked || undefined}
-                          title={[
-                            item.lot,
-                            item.at ? formatDate(item.at) : '',
-                            item.checked ? t('drawer.lotChecked') : '',
-                          ].filter(Boolean).join(' · ')}
-                        >
-                          <b>{item.lot}</b>
-                          <i>{formatNumber(item.qty)}</i>
-                          {item.checked ? <Check size={9} /> : null}
-                        </span>
-                      ))}
-                    </div>
-                  )}
+              <div className="pd-tg">
+                {/* Tổng tạm nhập: bằng đúng tổng các phiếu bên dưới, nên khi chỉ có MỘT
+                    phiếu thì không in lại số lượng ở dòng phiếu (tránh đọc hai lần một số). */}
+                <div className="pd-tg-row">
+                  <span className="pd-tg-key">{t('col.tempRcvQty')}</span>
+                  <div className="pd-tg-main is-line">
+                    <b className="pd-tg-val">{formatQty(received, row.temp_rcv_unit_no)}</b>
+                    <span className="pd-tg-pct">
+                      {temps.length > 1 ? `${temps.length} ${t('drawer.slipsUnit')} · ` : ''}
+                      {percent}% {t('drawer.ofPo')}
+                    </span>
+                  </div>
                 </div>
-                {lots.length > LOT_PREVIEW && (
-                  <button type="button" className="pd-lot-more" onClick={() => setLotsOpen((v) => !v)}>
-                    <ChevronDown size={12} data-open={lotsOpen} />
-                    {lotsOpen ? t('drawer.lotLess') : t('drawer.lotMore', { n: lots.length - LOT_PREVIEW })}
-                  </button>
-                )}
-              </>
+
+                <div className="pd-tg-row">
+                  <span className="pd-tg-key">{t('drawer.slips')}</span>
+                  <div className="pd-tg-main">
+                    {temps.length === 0 ? (
+                      <span className="pd-sub-note">{t('drawer.tempNone')}</span>
+                    ) : (
+                      <>
+                        <div className="pd-receipts" data-open={tempsOpen}>
+                          {tempShown.map((item) => (
+                            <div className="pd-receipt" key={item.no}>
+                              <span className="pd-receipt-no">{item.no}</span>
+                              {item.done ? (
+                                <span className="pd-receipt-ok" title={t('drawer.tempChecked')}>
+                                  <Check size={10} />
+                                </span>
+                              ) : null}
+                              {temps.length > 1 ? (
+                                <span className="pd-receipt-qty">{formatNumber(item.qty)}<i>{item.unit}</i></span>
+                              ) : null}
+                              {item.at ? <span className="pd-receipt-at">{formatDate(item.at)}</span> : null}
+                            </div>
+                          ))}
+                        </div>
+                        {temps.length > LOT_PREVIEW && (
+                          <button type="button" className="pd-lot-more" onClick={() => setTempsOpen((v) => !v)}>
+                            <ChevronDown size={12} data-open={tempsOpen} />
+                            {tempsOpen ? t('drawer.lotLess') : t('drawer.lotMore', { n: temps.length - LOT_PREVIEW })}
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className="pd-tg-row">
+                  <span className="pd-tg-key">{t('drawer.lots')}</span>
+                  <div className="pd-tg-main">
+                    {lots.length === 0 ? (
+                      <span className="pd-sub-note">{t('drawer.lotNoneShort')}</span>
+                    ) : (
+                      <>
+                        <div className="pd-lotchips">
+                          {lotShown.map((item) => (
+                            <span
+                              className="pd-lotchip"
+                              key={item.lot}
+                              data-on={item.checked || undefined}
+                              title={[
+                                item.lot,
+                                item.at ? formatDate(item.at) : '',
+                                item.checked ? t('drawer.lotChecked') : '',
+                              ].filter(Boolean).join(' · ')}
+                            >
+                              <b>{item.lot}</b>
+                              <i>{formatNumber(item.qty)}</i>
+                              {item.checked ? <Check size={9} /> : null}
+                            </span>
+                          ))}
+                        </div>
+                        {lots.length > LOT_PREVIEW && (
+                          <button type="button" className="pd-lot-more" onClick={() => setLotsOpen((v) => !v)}>
+                            <ChevronDown size={12} data-open={lotsOpen} />
+                            {lotsOpen ? t('drawer.lotLess') : t('drawer.lotMore', { n: lots.length - LOT_PREVIEW })}
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
             )}
           </section>
 
@@ -427,26 +456,24 @@ export default function PoDetailDrawer({ row, onClose, onPutaway }) {
             </section>
           </div>
 
-          {/* Ô kệ + lịch sử: cùng một việc (hàng đang ở đâu, đã xếp những đợt nào) nên để
-              chung một thẻ; trước đây tách hai thẻ làm mỗi thẻ chỉ một dòng, trống hoác.
-              Thẻ này LUÔN hiện (lúc tải thì một dòng "đang tải", chưa lên kệ thì một dòng
-              "chưa có ô kệ"): trước đây thẻ biến mất khi PO chưa lên kệ, làm cửa sổ co
-              lại rồi giãn ra — chính là cảm giác "giật" khi mở chi tiết. */}
-          <section className="pd-card">
-            <div className="pd-card-head">
-              <h5>
-                <Warehouse size={12} />
-                {t('wh.slotsTitle')}
-              </h5>
-              {slots && slots.length > 0 && (
-                <span className="pd-count">{slots.length} {t('wh.slotUnit')}</span>
-              )}
-            </div>
-            {slots === null ? (
-              <span className="pd-empty">{t('data.loading')}</span>
-            ) : slots.length === 0 ? (
-              <span className="pd-empty">{t('wh.noSlot')}</span>
-            ) : (
+          {/* Ô kệ và lịch sử lên kệ nằm cạnh nhau trên màn hình rộng: cùng nói về "hàng đang
+              ở đâu", xếp 2 cột để bớt khoảng trống và bớt chiều cao. */}
+          <div className="pd-cols">
+            <section className="pd-card">
+              <div className="pd-card-head">
+                <h5>
+                  <Warehouse size={12} />
+                  {t('wh.slotsTitle')}
+                </h5>
+                {slots && slots.length > 0 && (
+                  <span className="pd-count">{slots.length} {t('wh.slotUnit')}</span>
+                )}
+              </div>
+              {slots === null ? (
+                <span className="pd-empty">{t('data.loading')}</span>
+              ) : slots.length === 0 ? (
+                <span className="pd-empty">{t('wh.noSlot')}</span>
+              ) : (
                 <div className="pd-slot-list">
                   {[...slots]
                     .sort((a, b) => ((a.on || '') <= (b.on || '') ? -1 : 1))
@@ -455,49 +482,57 @@ export default function PoDetailDrawer({ row, onClose, onPutaway }) {
                       return (
                         <div className="pd-slot" key={slot.loc}>
                           <span className="pd-slot-loc">{slot.loc}</span>
-                          <CalendarDays size={11} className="pd-slot-icon" />
-                          <span className="pd-slot-text">{t('wh.placedOnAt', { date: formatDate(slot.on) })}</span>
+                          {/* Số lượng đang nằm trên ô. Ngày để ở cột lịch sử bên cạnh —
+                              một ô có thể được xếp nhiều lần nên in một ngày ở đây là sai. */}
+                          <span className="pd-slot-qty">
+                            {formatNumber(slot.qty)}
+                            {row.po_unit_no ? <i>{row.po_unit_no}</i> : null}
+                          </span>
                           {future && <span className="pd-slot-note">{t('wh.reservedNote')}</span>}
                         </div>
                       );
                     })}
                 </div>
               )}
+            </section>
 
-              {/* Lịch sử lên kệ: giữ lại TỪNG đợt (ngày xếp, ô, số lượng) thay vì chỉ tổng trên ô. */}
-              {logReady && logRows !== null && logRows.length > 0 && (
-                <>
-                  <div className="pd-sub-line is-log">
-                    <span className="pd-sub-key">
-                      <History size={11} />
-                      {t('wh.logTitle')}
-                    </span>
-                    <span className="pd-sub-sum">{logRows.length} {t('wh.logUnit')}</span>
-                  </div>
-                  <div className="pd-log-list">
-                    {logRows.map((item, index) => (
-                      <div className="pd-log" data-kind={item.kind} key={`${item.at || ''}-${index}`}>
-                        <span className="pd-log-kind">
-                          {t(`wh.log.${item.kind}`)}
-                        </span>
-                        <span className="pd-log-qty">
-                          {formatNumber(item.qty)}
-                        </span>
-                        <span className="pd-log-loc">
-                          {item.kind === 'move' && item.moved_to
-                            ? `${item.loc} → ${item.moved_to}`
-                            : item.loc}
-                        </span>
-                        <span className="pd-log-at">
-                          {formatDate(item.placed_on || item.at)}
-                          {item.placed_by ? <i>{item.placed_by}</i> : null}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </>
+            <section className="pd-card">
+              <div className="pd-card-head">
+                <h5>
+                  <History size={12} />
+                  {t('wh.logTitle')}
+                </h5>
+                {logRows && logRows.length > 0 && (
+                  <span className="pd-count">{logRows.length} {t('wh.logUnit')}</span>
+                )}
+              </div>
+              {!logReady ? (
+                <span className="pd-empty">{t('history.off')}</span>
+              ) : logRows === null ? (
+                <span className="pd-empty">{t('data.loading')}</span>
+              ) : logRows.length === 0 ? (
+                <span className="pd-empty">{t('drawer.noLog')}</span>
+              ) : (
+                <div className="pd-log-list">
+                  {logRows.map((item, index) => (
+                    <div className="pd-log" data-kind={item.kind} key={`${item.at || ''}-${index}`}>
+                      <span className="pd-log-kind">{t(`wh.log.${item.kind}`)}</span>
+                      <span className="pd-log-qty">{formatNumber(item.qty)}</span>
+                      <span className="pd-log-loc">
+                        {item.kind === 'move' && item.moved_to
+                          ? `${item.loc} → ${item.moved_to}`
+                          : item.loc}
+                      </span>
+                      <span className="pd-log-at">
+                        {formatDate(item.placed_on || item.at)}
+                        {item.placed_by ? <i>{item.placed_by}</i> : null}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               )}
-          </section>
+            </section>
+          </div>
 
           {/* Các chỉ số phụ đã gom vào thẻ "Chất lượng hàng về" ở trên. */}
           </div>

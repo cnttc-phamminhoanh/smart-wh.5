@@ -157,12 +157,18 @@ const SlotDrawer = memo(function SlotDrawer({
 
   /* Xem từng lần lên kệ của MỘT dòng PO trong ô này. Trước đây dòng chỉ hiện số tổng và
      một ngày của lần nào đó — nhìn không biết hàng vào ô mấy lần, mỗi lần bao nhiêu. */
-  const [openKey, setOpenKey] = useState('');
+  /* Nhiều dòng có thể mở cùng lúc: người dùng so sánh được các đợt của nhiều PO. */
+  const [openKeys, setOpenKeys] = useState(() => new Set());
   /** key → { loading, items, ready } — đọc lại theo nhu cầu, giữ trong hộp thoại. */
   const [histOf, setHistOf] = useState({});
 
   const toggleHist = (key) => {
-    setOpenKey((current) => (current === key ? '' : key));
+    setOpenKeys((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
     if (histOf[key]) return;
     setHistOf((current) => ({ ...current, [key]: { loading: true, items: [], ready: true } }));
     api
@@ -300,9 +306,16 @@ const SlotDrawer = memo(function SlotDrawer({
                   <span className="whd-po">{entry.po_no}</span>
                   {/* Số ID in kiểu #123 cho gọn, không kèm chữ "ID" — đọc nhanh hơn trên điện thoại. */}
                   {entry.po_id != null && <span className="whd-id">#{entry.po_id}</span>}
-                  {entry.on && (
+                  {/* Ngày lên kệ chỉ đúng khi dòng được xếp MỘT lần. Xếp nhiều đợt thì
+                      bảng wh_placements chỉ còn ngày của lần ghi cuối — hiện "3 lần"
+                      và để người dùng mở mũi tên xem từng đợt cho khỏi sai. */}
+                  {entry.times > 1 ? (
+                    <span className="whd-date is-times" title={t('wh.timesTitle')}>
+                      {entry.times} {t('wh.logUnit')}
+                    </span>
+                  ) : entry.on ? (
                     <span className="whd-date" data-future={entry.on > today}>{formatDate(entry.on)}</span>
-                  )}
+                  ) : null}
                 </span>
                 <span className="whd-top-loc">
                   {/* Số lô nằm ngay trên dòng đầu, theo thứ tự: số PO → ID → lô → kho. */}
@@ -317,8 +330,8 @@ const SlotDrawer = memo(function SlotDrawer({
                   <button
                     type="button"
                     className="whd-expand"
-                    data-on={openKey === entry.key}
-                    aria-expanded={openKey === entry.key}
+                    data-on={openKeys.has(entry.key)}
+                    aria-expanded={openKeys.has(entry.key)}
                     title={t('wh.timesTitle')}
                     aria-label={t('wh.timesTitle')}
                     onClick={() => toggleHist(entry.key)}
@@ -395,7 +408,7 @@ const SlotDrawer = memo(function SlotDrawer({
               )}
 
               {/* Từng lần lên kệ của dòng này: ngày · số lượng · từ ô nào sang (nếu là chuyển ô). */}
-              {openKey === entry.key && (
+              {openKeys.has(entry.key) && (
                 <div className="whd-hist">
                   {histOf[entry.key]?.loading && <div className="whd-hist-empty">{t('data.loading')}</div>}
                   {histOf[entry.key]?.ready === false && (

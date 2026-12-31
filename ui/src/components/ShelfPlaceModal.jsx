@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, LayoutGrid, Minus, PackagePlus, Plus, ScanLine, Sparkles, X } from 'lucide-react';
+import { Check, ChevronDown, LayoutGrid, Minus, PackagePlus, Plus, ScanLine, Sparkles, StickyNote, X } from 'lucide-react';
 
 import { api } from '../api.js';
 import DatePicker from './DatePicker.jsx';
@@ -972,9 +972,11 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
           const own = slotQtyOf(index, loc);
           const typed = String(own).trim() !== '' ? Number(String(own).replace(',', '.')) : poShares[at];
           /* Ô đích đã có sẵn đúng PO này (đợt hàng trước) thì CỘNG DỒN, không ghi đè —
-             số nhập ở đây là "lên kệ lần này", hàng cũ vẫn nằm nguyên trong ô. */
+             số nhập ở đây là "lên kệ lần này", hàng cũ vẫn nằm nguyên trong ô.
+             Riêng "Cập nhật vị trí tồn kho" là ĐẶT LẠI vị trí cho lượng tồn đang có:
+             ô đích ghi đúng số người dùng nhập, cộng dồn sẽ làm tồn bị nhân đôi. */
           const already = Number((slots[loc] ?? []).find((item) => item.key === key)?.qty) || 0;
-          const qty = round3((Number(typed) || 0) + already);
+          const qty = round3(slotOnly ? Number(typed) || 0 : (Number(typed) || 0) + already);
           /* Cuộn / thùng / màu / ghi chú là ghi chú riêng của người dùng, không phải số
              lượng chia cho ô: ghi giống nhau ở mọi ô để mở ô nào cũng thấy cùng thông tin. */
           const noteQty = String(detail.qty ?? '').trim();
@@ -1015,6 +1017,25 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
       for (const loc of locs) {
         const result = await api.placeOnShelf(wh, loc, groups.get(loc), placedOn);
         added += result?.added ?? groups.get(loc).length;
+      }
+      /* Cập nhật vị trí tồn kho: lô đã được đặt lại vào ô mới thì gỡ khỏi ô cũ mà lần này
+         không chọn, nếu không cùng một lượng tồn sẽ nằm ở hai ô và bị đếm hai lần. */
+      if (slotOnly) {
+        const stale = [];
+        items.forEach((row, index) => {
+          const keep = locLists[index] ?? [];
+          (oldLocsOf.get(shelfKeyOf(row)) ?? []).forEach((loc) => {
+            if (!keep.includes(loc)) stale.push([loc, shelfKeyOf(row)]);
+          });
+        });
+        for (const [loc, key] of stale) {
+          await api.removeFromShelfSlot(wh, loc, [key]);
+        }
+      }
+      /* Xếp hàng tồn vào ô là xong việc: không mở bước đặt mức độ đầy của kệ. */
+      if (slotOnly) {
+        onDone({ added, loc: locs.map(shortLoc).join(', '), locs, deferred: false });
+        return;
       }
       /* Xếp xong thì sang bước đặt mức độ đầy cho từng ô vừa xếp (đặt ngay hoặc để sau).
          Ô đã có mức đầy thì lấy lại đúng số cũ; ô mới để 0 để thủ kho tự nhập, KHÔNG
@@ -1292,11 +1313,11 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
   return (
     <div className="po-modal-root" role="presentation">
       <div className="po-modal-backdrop" onClick={onClose} />
-      <div className="place-modal is-wide" role="dialog" aria-modal="true" aria-label={t('wh.title', { wh })}>
+      <div className="place-modal is-wide" role="dialog" aria-modal="true" aria-label={t(slotOnly ? 'wh.titleLoc' : 'wh.title', { wh })}>
         <div className="group-head">
           <div>
             <span className="pk-step-badge">{t('wh.step1Badge')}</span>
-            <h2>{t('wh.title', { wh })}</h2>
+            <h2>{t(slotOnly ? 'wh.titleLoc' : 'wh.title', { wh })}</h2>
             <em className="pk-step-sub">{t('wh.step1Sub')}</em>
           </div>
           <div className="pk-whs" role="group" aria-label={t('wh.whPick')} title={t('wh.whPick')}>
@@ -1458,7 +1479,9 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
                     </div>
                     <span className="pk-po-name">{row.mat_name}</span>
                     <span className="pk-po-qty">
-                      {t('wh.poQty')}: <b>{formatNumber(row.po_qty)}</b>
+                      {/* Dòng tồn kho (Cập nhật vị trí tồn kho) thì con số này là SỐ LƯỢNG TỒN,
+                          không phải số lượng đặt của PO — ghi đúng tên để không hiểu nhầm. */}
+                      {slotOnly ? t('wh.stockQty') : t('wh.poQty')}: <b>{formatNumber(row.po_qty)}</b>
                       {row.po_unit_no ? <i>{row.po_unit_no}</i> : null}
                     </span>
                     {picked.length > 0 && (
@@ -1519,9 +1542,11 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
                         />
                       </div>
                     )}
-                    {/* slotOnly: chỉ chọn ô đích (dùng cho "Cập nhật vị trí tồn kho"), không hỏi
-                        số lượng lên kệ lần này — số lượng đã có sẵn trên phiếu tồn. */}
-                    {picked.length > 0 && !slotOnly && (() => {
+                    {/* Hai chế độ dùng chung khối này:
+                        · Lên kệ thường: hỏi "số lượng lên kệ lần này" của PO còn thiếu.
+                        · Cập nhật vị trí tồn kho (slotOnly): hỏi "số lượng mỗi ô" để chia
+                          đúng lượng hàng đang tồn (ví dụ tồn 10, xếp 6 vào ô này 4 vào ô kia). */}
+                    {picked.length > 0 && (() => {
                       const detail = details[index] ?? {};
                       const unit = detail.unit ?? defaultUnitFor(items[index]);
                       const locs = locLists[index] ?? [];
@@ -1547,8 +1572,8 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
                           {locs.length > 0 && cap !== 0 && (
                             <div className="pk-split">
                               <div className="pk-split-head">
-                                <b>{t('wh.placeQtyNow')}</b>
-                                {placedQty > 0 && (
+                                <b>{slotOnly ? t('wh.qtyPerCell') : t('wh.placeQtyNow')}</b>
+                                {!slotOnly && placedQty > 0 && (
                                   <i>{t('wh.placeAlready', {
                                     placed: formatNumber(placedQty),
                                     total: formatNumber(Number(row.po_qty) || 0),
@@ -1585,6 +1610,14 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
                           )}
                           {/* Khu 2: ghi chú riêng của người dùng — không dùng để chia số lượng */}
                           <div className="pk-notes">
+                            <div className="pk-notes-hint" title={t('wh.notesTip')}>
+                              <StickyNote size={10} />
+                              <b>{t('wh.notesTitle')}</b>
+                            </div>
+                            {/* Cuộn / thùng + số lượng là ghi chú của lần LÊN KỆ theo PO;
+                                xếp hàng tồn kho (slotOnly) đã có ô "số lượng mỗi ô" nên bỏ đi
+                                để không phải nhập hai lần cùng một thứ. */}
+                            {!slotOnly && (
                             <div className="pk-detail-row">
                               <div className="pk-unit" role="group" aria-label={t('wh.unit')}>
                                 {UNITS.map((item) => (
@@ -1615,6 +1648,7 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
                                 </button>
                               </div>
                             </div>
+                            )}
                             <div className="pk-colors">
                               <span className="pk-detail-label" title={t('wh.colorMulti')}>{t('wh.color')}</span>
                               <div className="pk-color-list" role="group" aria-label={t('wh.color')} title={t('wh.colorMulti')}>
@@ -1646,7 +1680,7 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
                               <span className="pk-detail-label">{t('wh.note')}</span>
                               <input
                                 value={detail.note ?? ''}
-                                placeholder={t('wh.detailDash')}
+                                placeholder={t('wh.notePh')}
                                 aria-label={t('wh.note')}
                                 onChange={(event) => setDetail(index, { note: event.target.value })}
                               />
@@ -1729,7 +1763,7 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
                 title={blockedRows.length ? t('wh.placeNothingLeft', { list: blockedRows.map((row) => row.po_no).join(' · ') }) : undefined}
               >
                 <PackagePlus size={14} />
-                {busy ? t('wh.saving') : t('wh.confirm')}
+                {busy ? t('wh.saving') : t(slotOnly ? 'wh.confirmLoc' : 'wh.confirm')}
               </button>
             )}
           </div>

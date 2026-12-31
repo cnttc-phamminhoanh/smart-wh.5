@@ -106,30 +106,35 @@ export default function PlacementHistoryModal({ onClose }) {
             <div className="group-empty">{kind === 'all' ? t('history.empty') : t('history.emptyKind')}</div>
           )}
           {shown.length > 0 && (
-            <div className="hist-list">
+            /* Bảng 5 cột: thao tác · PO/mã NPL · ô kệ · số lượng · thời điểm.
+               Trước đây mỗi dòng là hai hàng chữ rời rạc, không có tiêu đề cột nên rất khó đọc. */
+            <div className="hist-table">
+              <div className="hist-table-head" aria-hidden="true">
+                <span>{t('history.colKind')}</span>
+                <span>{t('history.colPo')}</span>
+                <span>{t('history.colLoc')}</span>
+                <span className="is-num">{t('history.colQty')}</span>
+                <span className="is-num">{t('history.colAt')}</span>
+              </div>
               {shown.map((item) => (
                 <div
-                  className="hist-row"
+                  className="hist-tr"
                   data-kind={item.kind}
                   key={item.id ?? `${item.entry_key}-${item.at}-${item.kind}`}
                 >
-                  <div className="hist-main">
-                    <span className="hist-kind">{t(`wh.log.${item.kind}`)}</span>
-                    <span className="hist-po" title={item.po_no}>
-                      {item.po_no}
-                      <i>#{item.po_id}</i>
-                    </span>
-                    <span className="hist-qty">{formatNumber(item.qty)}</span>
-                  </div>
-                  <div className="hist-sub">
-                    <span className="hist-mat" title={item.mat_no}>
-                      {item.mat_no || '—'}
-                    </span>
-                    <span className="hist-loc">
-                      {item.kind === 'move' && item.moved_to ? `${item.loc} → ${item.moved_to}` : item.loc}
-                    </span>
-                    <span className="hist-at">{formatDateTime(item.at)}</span>
-                  </div>
+                  <span className="hist-tr-kind">{t(`wh.log.${item.kind}`)}</span>
+                  <span className="hist-tr-po">
+                    <b>{item.po_no}</b>
+                    {item.po_id != null && <i>#{item.po_id}</i>}
+                    <em title={item.mat_no}>{item.mat_no || '—'}</em>
+                  </span>
+                  <span className="hist-tr-loc" title={item.moved_to || item.loc}>
+                    {item.kind === 'move' && item.moved_to
+                      ? `${item.loc} → ${item.moved_to}`
+                      : item.loc || '—'}
+                  </span>
+                  <span className="hist-tr-qty">{formatNumber(item.qty)}</span>
+                  <span className="hist-tr-at">{formatDateTime(item.at)}</span>
                 </div>
               ))}
             </div>

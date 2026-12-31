@@ -6,7 +6,7 @@ import { useDatabase } from './config.mjs';
 import { currentDataMode } from './data-mode.mjs';
 import { query, biQuery } from './db.mjs';
 import { inspectStates, inspectOf } from './inspection.mjs';
-import { writePlacementLog } from './placement-log.mjs';
+import { placementLogReady, writePlacementLog } from './placement-log.mjs';
 import { closeStaleDeductTasks, saveDeductTask } from './deduct.mjs';
 
 /**
@@ -867,6 +867,26 @@ const attachInspect = async (slots) => {
 };
 
 /**
+ * Đếm số lần đã lên kệ của mỗi dòng (đọc bảng nhật ký wh_placement_log).
+ * Một dòng PO có thể được xếp lên ô nhiều đợt: bảng wh_placements chỉ giữ MỘT dòng
+ * với tổng số lượng và ngày của lần ghi cuối, nên số lần phải lấy từ nhật ký.
+ * Bảng nhật ký chưa tạo thì bỏ qua (giao diện tự quay về hiện ngày).
+ */
+const attachTimes = async (slots) => {
+  const list = Object.values(slots).flat();
+  if (!list.length) return;
+  if (!(await placementLogReady())) return;
+  const rows = await query(
+    `SELECT entry_key, COUNT(*) AS n FROM swh.wh_placement_log
+      WHERE kind = 'place' GROUP BY entry_key`,
+  ).catch(() => []);
+  const counts = new Map(rows.map((row) => [row.entry_key, Number(row.n) || 0]));
+  list.forEach((entry) => {
+    entry.times = counts.get(entry.key) ?? 0;
+  });
+};
+
+/**
  * Gắn đủ thông tin tra cứu (số lượng đặt của PO, trạng thái kiểm) cho một danh sách
  * dòng hàng vừa đọc từ DB. Dùng chung cho mọi chỗ trả danh sách dòng hàng về giao diện
  * (mở ô kệ, lên kệ, bỏ khỏi kệ, chuyển ô) để chỗ nào cũng hiện đủ như nhau.
@@ -897,7 +917,7 @@ export const getWarehouse = async (rawWh) => {
        Chạy trước để điền số lô / số kho còn thiếu cho các dòng cũ. */
     await attachInbound(slots);
     /* Hai phần chú thích còn lại độc lập nhau: số lượng đặt của PO và trạng thái kiểm. */
-    await Promise.all([attachPoQty(slots), attachInspect(slots)]);
+    await Promise.all([attachPoQty(slots), attachInspect(slots), attachTimes(slots)]);
   } else {
     const store = readStore(wh);
     slots = {};
