@@ -810,6 +810,9 @@ export default function StockUpdateModal({ onClose, onConfigureRacks, initialNot
                   items={(panel.items ?? []).map(placeRowOf)}
                   frames={framesOfLots(panel.items ?? [])}
                   defaultWh={framesOfLots(panel.items ?? [])[0]}
+                  /* Chỉ chọn ô đích: đây là cập nhật vị trí tồn kho, không phải lên kệ nên
+                     không hỏi "số lượng lên kệ lần này". */
+                  slotOnly
                   onClose={() => setPanel(null)}
                   onDone={(res) => {
                     setPanel(null);

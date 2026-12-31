@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ClipboardList,
   FlaskConical,
+  History,
   KeyRound,
   Languages,
   LayoutDashboard,
@@ -37,6 +38,7 @@ export default function AppHeader({
   onOpenQr,
   onOpenUsers,
   onOpenGroups,
+  onOpenHistory,
   onChangePassword,
   onScan,
   onPickLang,
@@ -314,6 +316,19 @@ export default function AppHeader({
                   >
                     <SlidersHorizontal size={15} />
                     <span className="user-menu-label">{t('settings.title')}</span>
+                  </button>
+
+                  {/* Lịch sử lên kệ: mỗi tài khoản tự xem việc mình đã xếp / dời / bỏ kệ.
+                      Để thành mục riêng trong menu tài khoản vì người dùng tìm ở đây, không
+                      phải mở hộp cài đặt rồi mới thấy tab thứ 3. */}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="user-menu-item"
+                    onClick={choose(onOpenHistory)}
+                  >
+                    <History size={15} />
+                    <span className="user-menu-label">{t('settings.tabHistory')}</span>
                   </button>
 
                   <button type="button" role="menuitem" className="user-menu-item" onClick={choose(onChangePassword)}>

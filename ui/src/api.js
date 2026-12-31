@@ -234,6 +234,8 @@ export const api = {
     request(`/api/po/lots${toQuery({ po_no: poNo, mat_no: matNo })}`, { signal }),
   /* Lịch sử lên kệ (từng đợt: ngày, ô, số lượng) của một dòng PO. */
   placementLog: (key, signal) => request(`/api/po/placement-log${toQuery({ key })}`, { signal }),
+  /* Lịch sử lên kệ của chính tài khoản đang đăng nhập. */
+  myPlacementLog: (signal) => request('/api/me/placement-log', { signal }),
 
   /* Dashboard quản lý kho: 6 thẻ số liệu + 3 biểu đồ. */
   dashboard: (signal) => request('/api/dashboard', { signal }),

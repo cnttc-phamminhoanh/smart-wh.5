@@ -211,7 +211,7 @@ function SlotSelect({ value, options, onChange, ariaLabel, variant = 'field' }) 
  * Người quản lý tự ước lượng số ô cần dùng, hệ thống gợi ý ô trống đúng khu nguyên liệu;
  * bấm vào ô khác trên sơ đồ để đổi nếu thấy gợi ý chưa hợp.
  */
-export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initialLoc = '', initialLocs = [], onClose, onDone, onConfigureRacks, requireRacks = true }) {
+export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initialLoc = '', initialLocs = [], onClose, onDone, onConfigureRacks, requireRacks = true, slotOnly = false }) {
   const { t, lang } = useI18n();
   /**
    * Các ô đã quét từ trước khi mở hộp (một hoặc nhiều ô). Hàng nhiều thì chia một PO
@@ -1519,7 +1519,9 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
                         />
                       </div>
                     )}
-                    {picked.length > 0 && (() => {
+                    {/* slotOnly: chỉ chọn ô đích (dùng cho "Cập nhật vị trí tồn kho"), không hỏi
+                        số lượng lên kệ lần này — số lượng đã có sẵn trên phiếu tồn. */}
+                    {picked.length > 0 && !slotOnly && (() => {
                       const detail = details[index] ?? {};
                       const unit = detail.unit ?? defaultUnitFor(items[index]);
                       const locs = locLists[index] ?? [];

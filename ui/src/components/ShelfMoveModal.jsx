@@ -22,6 +22,28 @@ export default function ShelfMoveModal({
   entry, fromLoc, wh = 'F3', layout = null, racks: myRacksReady = null, onClose, onMoved, onConfigureRacks,
 }) {
   const { t, lang } = useI18n();
+  /* Trang kho đã tải sẵn sơ đồ thì truyền vào; mở từ danh sách PO (không có sơ đồ trong tay)
+     thì hộp thoại tự tải — để mở từ đâu cũng thấy ô ngay, không phải vào kho trước. */
+  const [ownMap, setOwnMap] = useState(null);
+  const map = layout ?? ownMap;
+  useEffect(() => {
+    if (layout) return undefined;
+    let alive = true;
+    const controller = new AbortController();
+    setOwnMap(null);
+    api.warehouse(wh, controller.signal)
+      .then((result) => {
+        if (alive) setOwnMap(result ?? null);
+      })
+      .catch((err) => {
+        if (alive && err.name !== 'AbortError') setOwnMap({});
+      });
+    return () => {
+      alive = false;
+      controller.abort();
+    };
+  }, [layout, wh]);
+
   const [mine, setMine] = useState(() => (Array.isArray(myRacksReady) ? myRacksReady : null));
   const [error, setError] = useState('');
   const [target, setTarget] = useState('');
@@ -42,10 +64,18 @@ export default function ShelfMoveModal({
   const [scope, setScope] = useState('mine');
   /* Dãy nào đang mở. Mặc định mở sẵn dãy chứa PO đang chuyển. */
   const [openRacks, setOpenRacks] = useState(() => {
-    const cell = (layout?.layout?.map?.cells ?? []).find((item) => item.loc === fromLoc);
+    const cell = (map?.layout?.map?.cells ?? []).find((item) => item.loc === fromLoc);
     return new Set(cell?.rack ? [cell.rack] : []);
   });
   const mapRef = useRef(null);
+
+  /* Sơ đồ về muộn (tự tải khi mở từ danh sách PO): mở dãy đang chứa ô nguồn để thấy ngay
+     hàng xóm của nó, không phải tự bấm mở dãy rồi mới chọn được ô đích. */
+  useEffect(() => {
+    const cell = (map?.layout?.map?.cells ?? []).find((item) => item.loc === fromLoc);
+    if (!cell?.rack) return;
+    setOpenRacks((current) => (current.size ? current : new Set([cell.rack])));
+  }, [map, fromLoc]);
 
   useEffect(() => {
     /* Trang kho đã tải sẵn danh sách dãy của tôi thì dùng luôn — hộp thoại hiện đủ ô
@@ -78,9 +108,9 @@ export default function ShelfMoveModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const slots = useMemo(() => layout?.slots ?? {}, [layout]);
-  const fill = useMemo(() => layout?.fill ?? {}, [layout]);
-  const zones = useMemo(() => layout?.layout?.zones ?? [], [layout]);
+  const slots = useMemo(() => map?.slots ?? {}, [map]);
+  const fill = useMemo(() => map?.fill ?? {}, [map]);
+  const zones = useMemo(() => map?.layout?.zones ?? [], [map]);
   const allowed = useMemo(() => new Set(mine ?? []), [mine]);
   const ready = mine !== null;
   /* Chưa chọn dãy nào thì mở sẵn chế độ xem tất cả, để vẫn chuyển được hàng. */
@@ -93,7 +123,7 @@ export default function ShelfMoveModal({
 
   /** Các dãy đang hiện, kèm ô đã xếp theo tầng — đúng thứ tự ngoài kho. */
   const racks = useMemo(() => {
-    const cells = (layout?.layout?.map?.cells ?? [])
+    const cells = (map?.layout?.map?.cells ?? [])
       .filter((cell) => viewAll || allowed.has(cell.rack));
     const bag = new Map();
     cells.forEach((cell) => {
@@ -101,7 +131,7 @@ export default function ShelfMoveModal({
       if (list) list.push(cell);
       else bag.set(cell.rack, [cell]);
     });
-    const meta = new Map((layout?.layout?.map?.racks ?? []).map((rack) => [rack.code, rack]));
+    const meta = new Map((map?.layout?.map?.racks ?? []).map((rack) => [rack.code, rack]));
     return [...bag.entries()]
       .sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }))
       .map(([code, list]) => {
@@ -124,7 +154,7 @@ export default function ShelfMoveModal({
           })),
         };
       });
-  }, [layout, allowed, slots, viewAll]);
+  }, [map, allowed, slots, viewAll]);
 
   const freeCount = useMemo(
     () => racks.reduce((sum, rack) => sum + rack.rows.reduce(
@@ -136,7 +166,7 @@ export default function ShelfMoveModal({
 
   /** Gợi ý: ô cùng mã NPL trước, rồi ô gần ô cũ nhất. */
   const hints = useMemo(() => {
-    const from = (layout?.layout?.map?.cells ?? []).find((cell) => cell.loc === fromLoc);
+    const from = (map?.layout?.map?.cells ?? []).find((cell) => cell.loc === fromLoc);
     const pool = racks.flatMap((rack) => rack.rows.flatMap((row) => row.cells
       .filter((cell) => isOpenCell(cell.loc))
       .map((cell) => ({ ...cell }))));
@@ -153,7 +183,7 @@ export default function ShelfMoveModal({
       ...nearest(empty, 2).map((cell) => ({ loc: cell.loc, kind: 'free' })),
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [racks, fill, slots, matNo, fromLoc, layout]);
+  }, [racks, fill, slots, matNo, fromLoc, map]);
 
   const openRack = (code) => {
     if (!code) return;
@@ -173,7 +203,7 @@ export default function ShelfMoveModal({
   const pick = (loc) => {
     setError('');
     setTarget(loc);
-    const cell = (layout?.layout?.map?.cells ?? []).find((item) => item.loc === loc);
+    const cell = (map?.layout?.map?.cells ?? []).find((item) => item.loc === loc);
     openRack(cell?.rack);
   };
 
@@ -299,8 +329,8 @@ export default function ShelfMoveModal({
         </div>
 
         <div className="mvm-qty">
-          <label>
-            <span>{t('wh.moveQty')}</span>
+          <span className="mvm-qty-field">
+            <span className="mvm-qty-key">{t('wh.moveQty')}</span>
             <input
               value={qty}
               inputMode="decimal"
@@ -311,8 +341,19 @@ export default function ShelfMoveModal({
               }}
             />
             {entry?.unit && <em>{entry.unit}</em>}
-          </label>
-          <i>
+          </span>
+          <button
+            type="button"
+            className="mvm-all"
+            onClick={() => {
+              setQty(String(Number(entry?.qty) || 0));
+              setError('');
+            }}
+            title={t('wh.moveQtyAllBtn')}
+          >
+            {t('wh.moveQtyAllBtn')}
+          </button>
+          <i className="mvm-qty-note">
             {Number(entry?.qty) > 0 && moveQty < Number(entry.qty) - 0.0005
               ? t('wh.moveQtyLeft', { n: formatNumber(Number(entry.qty) - moveQty) })
               : t('wh.moveQtyAll', { n: formatNumber(Number(entry?.qty) || 0) })}

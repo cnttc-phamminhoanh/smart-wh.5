@@ -9,7 +9,6 @@ import {
   ChevronsRight,
   Columns3,
   FileSpreadsheet,
-  Package,
   Plus,
   RefreshCw,
   AlertTriangle,
@@ -38,7 +37,7 @@ import StatusBadge from './StatusBadge.jsx';
 import MatCode from './MatCode.jsx';
 import { statusInfo } from '../lib/status.js';
 import { useI18n } from '../lib/i18n.jsx';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 
 const ACCENT = {
   amber: '#ffd166',
@@ -127,7 +126,6 @@ function renderCell(column, row, t, place) {
           <span className="mat-name" title={row.mat_name}>{row.mat_name || '—'}</span>
           {row.made_lots?.length > 0 && (
             <span className="mat-lot" title={`${t('po.lotLabel')}: ${row.made_lots.join(' · ')}`}>
-              <i>{t('po.lotTag')}</i>
               <span className="mat-lot-no">{row.made_lots[0]}</span>
               {row.made_lots.length > 1 && <b className="po-more">+{row.made_lots.length - 1}</b>}
             </span>
@@ -265,7 +263,7 @@ const hasTextSelection = () => {
   return Boolean(selection && !selection.isCollapsed && selection.toString().trim());
 };
 
-export default function PoTable({
+function PoTable({
   data,
   loading,
   error,
@@ -273,6 +271,9 @@ export default function PoTable({
   groups = [],
   forceAll,
   shortage = false,
+  /* Số dòng đang nằm trong tab "PO chưa về đủ" — hiện ngay trên nút để thủ kho biết
+     còn bao nhiêu đơn phải xếp tiếp, không phải mở tab ra đếm. */
+  shortageCount = 0,
   onToggleShortage,
   keyword = '',
   onSearchKeyword,
@@ -293,7 +294,6 @@ export default function PoTable({
   lockedMat = '',
   shelfKeys,
   shelfLocs,
-  shelfCount = 0,
   shelfMode = false,
   shelfBusy = false,
   /* Tài khoản khách: ẩn các nút thao tác, chỉ để xem. */
@@ -302,9 +302,7 @@ export default function PoTable({
   onToggleSelect,
   onToggleSelectPage,
   onShelfAdd,
-  onShelfRemove,
   onClearSelection,
-  onToggleShelfMode,
   /* Các ô vừa quét được: nhắc ngay trên bảng rằng PO tick tiếp theo sẽ vào những ô này.
      Quét một lần được nhiều ô (hàng nhiều thì chia một PO ra 2–3 ô). */
   targetLocs = [],
@@ -398,7 +396,7 @@ export default function PoTable({
   };
 
   useEffect(() => () => clearTimeout(openTimer.current), []);
-  const rows = data?.rows ?? [];
+  const rows = useMemo(() => data?.rows ?? [], [data]);
   // Chọn dòng để lên kệ: khoá là "po_no|po_id|mat_no".
   const picked = selected ?? new Set();
   const pickedCount = picked.size;
@@ -418,7 +416,6 @@ export default function PoTable({
     && pickableRows.every((row) => picked.has(shelfKeyOf(row)));
   // Lên kệ giờ là chọn đúng ô kệ trong kho, nên PO đã có trên kệ vẫn xếp lại / đổi ô được.
   const canAdd = pickedCount > 0;
-  const canRemove = pickedOnShelf > 0;
   const total = data?.total ?? 0;
   const pageSize = data?.pageSize ?? applied.pageSize;
   const page = data?.page ?? applied.page;
@@ -433,7 +430,7 @@ export default function PoTable({
 
   // Đánh dấu ranh giới nhóm Mã NPL (chỉ khi đang sắp theo cột Mã & tên NPL,
   // vì lúc đó các dòng cùng mã mới nằm liền nhau).
-  const groupMarks = (() => {
+  const groupMarks = useMemo(() => {
     if (applied.sortBy !== 'mat_no') return [];
     let groupIndex = -1;
     return rows.map((row, index) => {
@@ -444,7 +441,7 @@ export default function PoTable({
       const end = !next || next.mat_no !== row.mat_no;
       return { start, end, alt: groupIndex % 2 === 1 };
     });
-  })();
+  }, [rows, applied.sortBy]);
 
   return (
     <section className="card table-card po-list-card">
@@ -586,19 +583,6 @@ export default function PoTable({
               {t('stock.btn')}
             </button>
           )}
-          {!readOnly && (
-            <button
-              type="button"
-              className="view-toggle"
-              aria-pressed={shelfMode}
-              onClick={onToggleShelfMode}
-              title={t('shelf.tip')}
-            >
-              <Package size={14} />
-              {t('shelf.title')}
-              {shelfCount > 0 && <span className="shelf-count">{formatNumber(shelfCount)}</span>}
-            </button>
-          )}
           <button
             type="button"
             className="view-toggle"
@@ -608,6 +592,7 @@ export default function PoTable({
           >
             <PackageMinus size={14} />
             {t('table.shortage')}
+            {shortageCount > 0 && <span className="view-count">{formatNumber(shortageCount)}</span>}
           </button>
           <button
             type="button"
@@ -843,31 +828,21 @@ export default function PoTable({
         </div>
       </div>
 
-      {/* Thanh thao tác khi đã tick chọn PO: lên kệ / bỏ khỏi kệ một lần cho cả nhóm. */}
+      {/* Thanh thao tác khi đã tick chọn PO.
+          Ở đây CHỈ còn "Lên kệ": đổi ô kệ và bỏ khỏi kệ phải làm trong sơ đồ kho (bấm vào ô),
+          vì đó là việc đụng tới hàng đang nằm thật trên kệ, làm từ danh sách rất dễ nhầm ô. */}
       {pickedCount > 0 && (
         <div className="shelf-bar" role="region" aria-label={t('shelf.barTitle')}>
           <span className="shelf-bar-count">{t('shelf.selected', { n: formatNumber(pickedCount) })}</span>
-          {/* Trong tab "PO đã lên kệ" thì mọi dòng đều đã nằm trên kệ rồi, chỉ còn việc bỏ ra. */}
-          {!shelfMode && (
-            <button
-              type="button"
-              className="shelf-btn is-primary"
-              onClick={onShelfAdd}
-              disabled={shelfBusy || !canAdd}
-              title={pickedAllOnShelf ? t('shelf.moveHint') : undefined}
-            >
-              <Plus size={13} />
-              {pickedAllOnShelf ? t('shelf.move') : t('shelf.add')}
-            </button>
-          )}
           <button
             type="button"
-            className="shelf-btn"
-            onClick={onShelfRemove}
-            disabled={shelfBusy || !canRemove}
+            className="shelf-btn is-primary"
+            onClick={onShelfAdd}
+            disabled={shelfBusy || !canAdd}
+            title={pickedAllOnShelf ? t('shelf.moveHint') : undefined}
           >
-            <Package size={13} />
-            {t('shelf.remove')}
+            <Plus size={13} />
+            {pickedAllOnShelf ? t('shelf.move') : t('shelf.add')}
           </button>
           <button
             type="button"
@@ -883,3 +858,5 @@ export default function PoTable({
     </section>
   );
 }
+
+export default memo(PoTable);

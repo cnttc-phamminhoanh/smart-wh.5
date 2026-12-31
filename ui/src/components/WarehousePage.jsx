@@ -155,6 +155,33 @@ const SlotDrawer = memo(function SlotDrawer({
     clearTimeout(armTimer.current);
   }, []);
 
+  /* Xem từng lần lên kệ của MỘT dòng PO trong ô này. Trước đây dòng chỉ hiện số tổng và
+     một ngày của lần nào đó — nhìn không biết hàng vào ô mấy lần, mỗi lần bao nhiêu. */
+  const [openKey, setOpenKey] = useState('');
+  /** key → { loading, items, ready } — đọc lại theo nhu cầu, giữ trong hộp thoại. */
+  const [histOf, setHistOf] = useState({});
+
+  const toggleHist = (key) => {
+    setOpenKey((current) => (current === key ? '' : key));
+    if (histOf[key]) return;
+    setHistOf((current) => ({ ...current, [key]: { loading: true, items: [], ready: true } }));
+    api
+      .placementLog(key)
+      .then((result) => {
+        setHistOf((current) => ({
+          ...current,
+          [key]: {
+            loading: false,
+            items: Array.isArray(result?.items) ? result.items : [],
+            ready: result?.ready !== false,
+          },
+        }));
+      })
+      .catch(() => {
+        setHistOf((current) => ({ ...current, [key]: { loading: false, items: [], ready: false } }));
+      });
+  };
+
   /* Dòng đi lên kệ TỪ DANH SÁCH TỒN KHO (máy chủ trả cờ `stock`, đọc từ add_flag = 3 / pn_no):
      trạng thái là "Tồn kho" và khoá VĨNH VIỄN nút yêu cầu nhập kho — kể cả sau này mở nút.
      Chỉ những PO còn lại mới gửi được. */
@@ -286,6 +313,18 @@ const SlotDrawer = memo(function SlotDrawer({
                       {t('wh.kWh')} {whLabel(entry.st_no, t)}
                     </span>
                   )}
+                  {/* Mở danh sách các lần lên kệ của dòng này (mỗi lần một số lượng, một ngày). */}
+                  <button
+                    type="button"
+                    className="whd-expand"
+                    data-on={openKey === entry.key}
+                    aria-expanded={openKey === entry.key}
+                    title={t('wh.timesTitle')}
+                    aria-label={t('wh.timesTitle')}
+                    onClick={() => toggleHist(entry.key)}
+                  >
+                    <ChevronDown size={11} />
+                  </button>
                 </span>
               </div>
 
@@ -355,6 +394,33 @@ const SlotDrawer = memo(function SlotDrawer({
                 </div>
               )}
 
+              {/* Từng lần lên kệ của dòng này: ngày · số lượng · từ ô nào sang (nếu là chuyển ô). */}
+              {openKey === entry.key && (
+                <div className="whd-hist">
+                  {histOf[entry.key]?.loading && <div className="whd-hist-empty">{t('data.loading')}</div>}
+                  {histOf[entry.key]?.ready === false && (
+                    <div className="whd-hist-empty">{t('history.off')}</div>
+                  )}
+                  {histOf[entry.key] && !histOf[entry.key].loading
+                    && histOf[entry.key].ready !== false
+                    && histOf[entry.key].items.length === 0 && (
+                    <div className="whd-hist-empty">{t('wh.timesEmpty')}</div>
+                  )}
+                  {(histOf[entry.key]?.items ?? []).map((log) => (
+                    <div className="whd-hist-row" data-kind={log.kind} key={log.id ?? `${log.at}-${log.kind}`}>
+                      <span className="whd-hist-kind">{t(`wh.log.${log.kind}`)}</span>
+                      <span className="whd-hist-qty">{formatNumber(log.qty)} {entry.unit}</span>
+                      <span className="whd-hist-loc">
+                        {log.kind === 'move' && log.moved_to ? `${log.loc} → ${log.moved_to}` : log.loc}
+                      </span>
+                      <span className="whd-hist-at">
+                        {formatDate(String(log.placed_on ?? log.at ?? '').slice(0, 10))}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               {/* Hai thao tác trên PO nằm ở CUỐI thẻ, canh phải — trước đây để ở dòng đầu
                   nên chen vào số PO/số lô, trên điện thoại nhìn rất chật. */}
               <div className="whd-item-foot">
@@ -370,8 +436,8 @@ const SlotDrawer = memo(function SlotDrawer({
                   <ArrowRightLeft size={12} />
                   <span className="whd-act-t">{t('wh.moveShort')}</span>
                 </button>
-                {/* Bỏ PO khỏi kệ: bấm lần đầu chỉ "lên đạn", bấm lần nữa mới xoá
-                    để tránh bấm nhầm sang ô bên cạnh. */}
+                {/* Bỏ PO khỏi kệ: bấm lần đầu nút CHUYỂN ĐỎ (không đổi chữ — đổi chữ làm
+                    nút co giãn, nhìn như UI giật), dòng gợi ý ở chân hộp nhắc bấm lần nữa. */}
                 <button
                   type="button"
                   className="whd-act is-danger"
@@ -386,13 +452,12 @@ const SlotDrawer = memo(function SlotDrawer({
                     }
                   }}
                   disabled={busy}
-                  title={armed === entry.key ? t('wh.removeConfirmHint') : t('wh.removeOne')}
+                  title={t('wh.removeOne')}
                   aria-label={t('wh.removeOne')}
+                  aria-pressed={armed === entry.key}
                 >
                   <Trash2 size={12} />
-                  <span className="whd-act-t">
-                    {armed === entry.key ? t('wh.removeConfirm') : t('wh.removeShort')}
-                  </span>
+                  <span className="whd-act-t">{t('wh.removeShort')}</span>
                 </button>
               </div>
             </div>
@@ -405,15 +470,22 @@ const SlotDrawer = memo(function SlotDrawer({
           Chức năng chưa hoàn thiện nên nút luôn khoá (INBOUND_READY = false). */}
       {items.length > 0 && (
         <footer className="whd-foot">
-          <span className="whd-foot-hint">
-            {inboundOk || (!pending.length
-              ? t('inbound.allStock')
-              : !INBOUND_READY
-                ? t('inbound.pending')
-                : allInspected
-                  ? t('inbound.sub')
-                  : t('inbound.bySlot', { n: notInspected }))}
-          </span>
+          {armed ? (
+            <span className="whd-foot-hint is-armed">
+              <Trash2 size={11} />
+              {t('wh.removeConfirmHint')}
+            </span>
+          ) : (
+            <span className="whd-foot-hint">
+              {inboundOk || (!pending.length
+                ? t('inbound.allStock')
+                : !INBOUND_READY
+                  ? t('inbound.pending')
+                  : allInspected
+                    ? t('inbound.sub')
+                    : t('inbound.bySlot', { n: notInspected }))}
+            </span>
+          )}
           <button
             type="button"
             className="whd-btn is-primary"
@@ -991,6 +1063,19 @@ function WarehousePage({ reloadKey = 0, active = true, dataMode = 'db', focus = 
     setInboundItems(list);
   }, []);
 
+  /**
+   * Báo trang PO biết dữ liệu vừa đổi (đếm lại "PO đã lên kệ", tải lại danh sách).
+   * GỘP các lần bấm liên tiếp thành MỘT lần tải: trước đây mỗi cú bỏ kệ / chuyển ô là một
+   * lần tải lại cả danh sách PO + sơ đồ kho, bấm nhanh vài cái là cả trang đứng hình.
+   */
+  const changedTimer = useRef(0);
+  const notifyChanged = useCallback(() => {
+    if (!onChanged) return;
+    clearTimeout(changedTimer.current);
+    changedTimer.current = setTimeout(() => onChanged(), 700);
+  }, [onChanged]);
+  useEffect(() => () => clearTimeout(changedTimer.current), []);
+
   const removeOne = async (loc, key) => {
     if (busy) return;
     setBusy(true);
@@ -1011,7 +1096,7 @@ function WarehousePage({ reloadKey = 0, active = true, dataMode = 'db', focus = 
       });
       if (!(result.items ?? []).length) setOpenLoc('');
       /* Báo cho trang PO biết dữ liệu vừa đổi để đếm lại "PO đã lên kệ" và tải lại danh sách. */
-      onChanged?.();
+      notifyChanged();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -1058,8 +1143,8 @@ function WarehousePage({ reloadKey = 0, active = true, dataMode = 'db', focus = 
     const cell = cellByLoc.get(toLoc);
     if (cell) setOpenRacks((current) => new Set([...current, cell.rack]));
     setOpenLoc(toLoc);
-    onChanged?.();
-  }, [wh, cellByLoc, onChanged]);
+    notifyChanged();
+  }, [wh, cellByLoc, notifyChanged]);
   /** Lưu mức đầy của ô đang mở (hộp thoại tự chờ 0,4s sau lần kéo cuối rồi mới gọi). */
   const saveFill = useCallback(async (loc, pct) => {
     if (!loc) return;
@@ -1441,7 +1526,7 @@ function WarehousePage({ reloadKey = 0, active = true, dataMode = 'db', focus = 
               onBack={popPeek}
               onClose={closeAll}
               onOpenPeek={goPeek}
-              onChanged={onChanged}
+              onChanged={notifyChanged}
               onRequestInbound={requestInbound}
             />
           ) : (

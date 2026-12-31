@@ -227,7 +227,9 @@ export default function SettingsModal({
   };
 
   const isGroups = tab === 'groups';
+  const isRacks = tab === 'racks';
   const picked = isGroups ? groupSel : rackSel;
+  const subTitle = isGroups ? t('groups.sub') : t('racks.sub');
 
   return (
     <div className="po-modal-root" role="presentation">
@@ -236,7 +238,7 @@ export default function SettingsModal({
         <div className="group-head">
           <div>
             <h2>{t('settings.title')}</h2>
-            <p>{isGroups ? t('groups.sub') : t('racks.sub')}</p>
+            <p>{subTitle}</p>
           </div>
           <button type="button" className="btn-icon" onClick={onClose} aria-label={t('groups.close')} title={t('groups.close')}>
             <X size={16} />
@@ -253,19 +255,21 @@ export default function SettingsModal({
             onClick={() => setTab('groups')}
           >
             <SlidersHorizontal size={13} />
-            {t('settings.tabGroups')}
+            <span className="set-tab-full">{t('settings.tabGroups')}</span>
+            <span className="set-tab-short">{t('settings.tabGroupsShort')}</span>
             <em>{groupSel.length || t('settings.emptyShort')}</em>
           </button>
           <button
             type="button"
             role="tab"
             className="set-tab"
-            data-on={!isGroups}
-            aria-selected={!isGroups}
+            data-on={isRacks}
+            aria-selected={isRacks}
             onClick={() => setTab('racks')}
           >
             <Layers size={13} />
-            {t('settings.tabRacks')}
+            <span className="set-tab-full">{t('settings.tabRacks')}</span>
+            <span className="set-tab-short">{t('settings.tabRacksShort')}</span>
             <em>{rackSel.length || t('settings.emptyShort')}</em>
           </button>
         </div>
@@ -318,7 +322,7 @@ export default function SettingsModal({
           </>
         )}
 
-        {!isGroups && (
+        {isRacks && (
           <div className="rack-scroll">
             <div className="rack-whs" role="group" aria-label={t('wh.whPick')}>
               <div className="pk-whs">
@@ -391,34 +395,34 @@ export default function SettingsModal({
         )}
 
         <div className="group-picked">
-          <span className="group-picked-label">
-            {isGroups
-              ? t('groups.selected', { n: picked.length })
-              : t('racks.selected', { n: picked.length })}
-          </span>
-          <div className="group-chips">
-            {picked.length === 0 && (
-              <span className="group-chip-empty">
-                {isGroups ? t('groups.noneSelected') : t('racks.noneSelected')}
+              <span className="group-picked-label">
+                {isGroups
+                  ? t('groups.selected', { n: picked.length })
+                  : t('racks.selected', { n: picked.length })}
               </span>
-            )}
-            {picked.map((code) => (
-              <span className="chip" key={code}>
-                <span className="chip-code">{code}</span>
-                <button
-                  type="button"
-                  className="chip-remove"
-                  onClick={() => (isGroups ? toggleGroup(code) : toggleRack(code))}
-                  aria-label={t(isGroups ? 'groups.removeAria' : 'racks.removeAria', { code })}
-                >
-                  <X size={11} />
-                </button>
-              </span>
-            ))}
-          </div>
-        </div>
+              <div className="group-chips">
+                {picked.length === 0 && (
+                  <span className="group-chip-empty">
+                    {isGroups ? t('groups.noneSelected') : t('racks.noneSelected')}
+                  </span>
+                )}
+                {picked.map((code) => (
+                  <span className="chip" key={code}>
+                    <span className="chip-code">{code}</span>
+                    <button
+                      type="button"
+                      className="chip-remove"
+                      onClick={() => (isGroups ? toggleGroup(code) : toggleRack(code))}
+                      aria-label={t(isGroups ? 'groups.removeAria' : 'racks.removeAria', { code })}
+                    >
+                      <X size={11} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            </div>
 
-        {error && <div className="group-error">{error}</div>}
+            {error && <div className="group-error">{error}</div>}
 
         <div className="group-foot">
           <button

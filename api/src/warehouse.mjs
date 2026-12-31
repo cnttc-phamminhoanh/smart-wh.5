@@ -1156,14 +1156,15 @@ export const placeEntries = async (rawWh, rawLoc, rawEntries, username = '', pla
 
     /* Lịch sử: ghi số lượng của RIÊNG lần xếp này = tổng gửi lên − phần ô đã có sẵn.
        Ô kệ chỉ giữ 1 dòng/dòng PO (qty = tổng đang nằm trong ô) nên nhìn bảng đó không biết
-       mỗi đợt xếp bao nhiêu, ngày nào — bảng swh.wh_placement_log mới giữ được điều đó. */
+       mỗi đợt xếp bao nhiêu, ngày nào — bảng nhật ký swh.wh_placement_log (xem placement-log.mjs)
+       mới giữ được điều đó. Ghi nền, KHÔNG await: lên kệ không phải chờ thêm một lượt database. */
     const perKey = new Map();
     incoming.forEach((entry) => {
       const current = perKey.get(entry.key);
       if (current) current.qty += Number(entry.qty) || 0;
       else perKey.set(entry.key, { ...entry, qty: Number(entry.qty) || 0 });
     });
-    await writePlacementLog([...perKey.values()].map((entry) => ({
+    void writePlacementLog([...perKey.values()].map((entry) => ({
       warehouse: wh,
       loc: code,
       entry_key: entry.key,
@@ -1176,7 +1177,7 @@ export const placeEntries = async (rawWh, rawLoc, rawEntries, username = '', pla
       qty: entry.qty - (beforeQty.get(entry.key) ?? 0),
       placed_on: on,
       placed_by: cleanText(username, 60),
-    })));
+    }))).catch(() => {});
 
     // Giữ tối đa 40 dòng mới nhất mỗi ô.
     await query(`
@@ -1445,7 +1446,7 @@ export const syncPlacements = async (rows = []) => {
  * - Không có `loc`: bỏ ở mọi ô (dùng khi bấm "Bỏ khỏi kệ" trên danh sách PO
  *   mà không biết hàng đang nằm ở ô nào).
  */
-export const removeEntries = async (rawWh, rawLoc, rawKeys) => {
+export const removeEntries = async (rawWh, rawLoc, rawKeys, username = '') => {
   const wh = normalizeWarehouse(rawWh);
   const code = cleanText(rawLoc, 40).toUpperCase();
   const keys = asKeys(rawKeys);
@@ -1469,13 +1470,15 @@ export const removeEntries = async (rawWh, rawLoc, rawKeys) => {
     { w: wh, loc: code, keys: keysJson });
     const removed = Number(result?.[0]?.removed ?? 0);
 
-    await writePlacementLog(gone.map((row) => ({
+    /* Ghi nhật ký ở nền (không await) để bỏ khỏi kệ trả về ngay. */
+    void writePlacementLog(gone.map((row) => ({
       warehouse: wh,
       loc: row.loc,
       entry_key: row.entry_key,
       kind: 'remove',
       qty: row.qty,
-    })));
+      placed_by: username,
+    }))).catch(() => {});
 
     await sqlDropEmptyFill();
 
@@ -1523,7 +1526,7 @@ export const removeEntries = async (rawWh, rawLoc, rawKeys) => {
  * không có số lô, nên một phiếu có 2 lô là xoá oan lô còn lại. Upload file và hoàn tác
  * phải xoá theo lô, đây là đường dành cho việc đó. `loc` rỗng = bỏ khỏi mọi ô.
  */
-export const removeLotFromSlots = async ({ matNo, lot, stNo, loc } = {}) => {
+export const removeLotFromSlots = async ({ matNo, lot, stNo, loc, username = '' } = {}) => {
   if (!(await tablesReady())) return 0;
   const params = {
     m: cleanText(matNo, 120),
@@ -1542,13 +1545,14 @@ export const removeLotFromSlots = async ({ matNo, lot, stNo, loc } = {}) => {
     SELECT @@ROWCOUNT AS removed;`, params);
   const removed = Number(result?.[0]?.removed ?? 0);
   if (removed) {
-    await writePlacementLog(gone.map((row) => ({
+    void writePlacementLog(gone.map((row) => ({
       warehouse: row.warehouse,
       loc: row.loc,
       entry_key: row.entry_key,
       kind: 'remove',
       qty: row.qty,
-    })));
+      placed_by: username,
+    }))).catch(() => {});
     await sqlDropEmptyFill();
   }
   return removed;
@@ -1580,7 +1584,7 @@ const slotRows = async (wh, loc) => {
  *
  * `placed_at` (thời điểm lên kệ) cũng giữ nguyên — dời ô không phải nhập hàng mới.
  */
-export const moveEntry = async (rawWh, rawFrom, rawTo, rawKey, rawQty = null) => {
+export const moveEntry = async (rawWh, rawFrom, rawTo, rawKey, rawQty = null, username = '') => {
   const wh = normalizeWarehouse(rawWh);
   const from = assertLoc(wh, rawFrom);
   const to = assertLoc(wh, rawTo);
@@ -1692,15 +1696,16 @@ export const moveEntry = async (rawWh, rawFrom, rawTo, rawKey, rawQty = null) =>
         { w: wh, from, k: key },
       );
     }
-    /* Lịch sử: dời ô cũng là một lần đổi chỗ, ghi lại để sau này biết hàng đi đâu. */
-    await writePlacementLog([{
+    /* Lịch sử: dời ô cũng là một lần đổi chỗ, ghi lại để sau này biết hàng đi đâu (ghi nền). */
+    void writePlacementLog([{
       warehouse: wh,
       loc: from,
       entry_key: key,
       kind: 'move',
       qty: moveQty,
       moved_to: to,
-    }]);
+      placed_by: username,
+    }]).catch(() => {});
     // Ô cũ có thể đã trống: dọn luôn mức đầy để không "khoá" một ô không còn hàng.
     await sqlDropEmptyFill(wh);
     return {

@@ -28,7 +28,7 @@ import * as accounts from './users.mjs';
 import { config, useBiDatabase, useDatabase } from './config.mjs';
 import { sqlData } from './data-mode.mjs';
 import { getLocInfo, getQrSheet, getWarehouse, lotSlots, moveEntry, normalizeWarehouse, placeEntries, placementsByKey, placementsOfUser, removeEntries, removeLotFromSlots, removeOwnPlacements, setSlotFill, WAREHOUSES } from './warehouse.mjs';
-import { readPlacementLog } from './placement-log.mjs';
+import { readPlacementLog, placementLogReady, logOfUser } from './placement-log.mjs';
 import { mosOf, tempReceiptsOf } from './lot-extra.mjs';
 import { getDashboard, getDemoKpi, getDetail } from './dashboard.mjs';
 import { warmReceipts, refreshReceipts } from './dashboard-receipts.mjs';
@@ -225,6 +225,20 @@ const placementsAllByKey = async () => {
   return out;
 };
 
+/**
+ * Lịch sử lên kệ của CHÍNH tài khoản đang đăng nhập — mọi lần xếp / chuyển ô / bỏ kệ.
+ * Đọc bảng lịch sử riêng `swh.wh_placement_log` (append-only), không quét bảng ô kệ nên nhanh
+ * và không bị job đồng bộ tồn kho ảnh hưởng. Bảng chưa tạo thì trả `ready: false` và danh sách rỗng.
+ */
+apiRouter.get('/me/placement-log', async (req, res, next) => {
+  try {
+    const items = await logOfUser(req.user?.username, req.query?.limit);
+    res.json({ items, ready: await placementLogReady() });
+  } catch (error) {
+    next(error);
+  }
+});
+
 /** Kệ PO của tài khoản đang đăng nhập: khoá + thời điểm + vị trí kệ trong kho (nếu đã lên kệ). */
 apiRouter.get('/me/shelf', async (req, res) => {
   const shelf = await shelfOfUser(req.user);
@@ -290,7 +304,9 @@ apiRouter.get('/po/placement-log', async (req, res, next) => {
       return;
     }
     const items = await readPlacementLog(key, req.query?.limit);
-    res.json({ key, items, pending: items.length === 0 });
+    /* `ready = false`: bảng lịch sử chưa được tạo — giao diện ẩn khối này thay vì
+       báo sai là "chưa có lần lên kệ nào". */
+    res.json({ key, items, ready: await placementLogReady() });
   } catch (error) {
     next(error);
   }
@@ -1035,7 +1051,7 @@ apiRouter.get('/dashboard/kpi/fail/export', requireWrite, async (req, res, next)
 apiRouter.put('/warehouse/:wh/remove', requireWrite, async (req, res, next) => {
   try {
     const wh = normalizeWarehouse(req.params.wh ?? req.body?.wh);
-    const result = await removeEntries(wh, req.body?.loc, req.body?.keys);
+    const result = await removeEntries(wh, req.body?.loc, req.body?.keys, req.user?.username);
     const warehouse = await getWarehouse(wh);
     res.json({ ...result, warehouse: warehouse.stats, wh });
   } catch (err) {
@@ -1054,6 +1070,7 @@ apiRouter.post('/stock/unplace', requireWrite, async (req, res) => {
     lot: req.body?.lot,
     stNo: req.body?.st,
     loc: req.body?.loc,
+    username: req.user?.username,
   });
   res.json({ removed });
 });
@@ -1062,7 +1079,7 @@ apiRouter.post('/stock/unplace', requireWrite, async (req, res) => {
 apiRouter.put('/warehouse/:wh/move', requireWrite, async (req, res) => {
   const wh = normalizeWarehouse(req.params.wh ?? req.body?.wh);
   try {
-    const result = await moveEntry(wh, req.body?.from, req.body?.to, req.body?.key, req.body?.qty);
+    const result = await moveEntry(wh, req.body?.from, req.body?.to, req.body?.key, req.body?.qty, req.user?.username);
     const warehouse = await getWarehouse(wh);
     res.json({ ...result, warehouse: warehouse.stats, wh });
   } catch (error) {

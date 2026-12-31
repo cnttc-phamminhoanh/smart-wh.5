@@ -579,14 +579,23 @@ export const getPoList = async ({
 
     /* Danh sách PO chỉ giữ đơn CHƯA lên kệ và không còn thiếu hàng; đơn đã về một phần
        (hoặc đã lên kệ một phần) chuyển hết sang tab "PO chưa về đủ" để xếp tiếp. */
-    const visible = placedKeys
-      ? entry.rows.filter((row) => {
-        const placedQty = placedQtyOf(placedKeys, keyOfRow(row));
-        if (shortage) return needsMore(row, placedQty);
-        return placedQty <= 0 && !needsMore(row, placedQty);
-      })
-      : entry.rows.filter((row) => !shortage || isShortage(row));
-    const shown = visible;
+    /* Tính CẢ HAI nhóm trong một lượt: nhóm đang xem và số dòng của tab "PO chưa về đủ".
+       Nút chuyển tab cần con số đó, mà dữ liệu đã nằm sẵn trong bộ nhớ nên không tốn
+       thêm câu SQL nào; nếu để giao diện tự hỏi lần hai thì mỗi lần mở danh sách là 2 lượt. */
+    const isDefaultRow = (row) => {
+      const placedQty = placedQtyOf(placedKeys, keyOfRow(row));
+      return placedQty <= 0 && !needsMore(row, placedQty);
+    };
+    const isPendingRow = (row) => needsMore(row, placedQtyOf(placedKeys, keyOfRow(row)));
+    const defaultRows = placedKeys
+      ? entry.rows.filter(isDefaultRow)
+      : entry.rows.filter((row) => !isShortage(row));
+    const shortRows = placedKeys
+      ? entry.rows.filter(isPendingRow)
+      : entry.rows.filter((row) => isShortage(row));
+    const shown = shortage ? shortRows : defaultRows;
+    const listTotal = defaultRows.length;
+    const shortageTotal = shortRows.length;
 
     const direction = sortDirection === 'ASC' ? 1 : -1;
     const ordered = [...shown].sort((a, b) => {
@@ -607,6 +616,8 @@ export const getPoList = async ({
       page: currentPage,
       pageSize: size,
       total: stats.totalRows,
+      shortageTotal,
+      listTotal,
       scope,
       ncc: nccKey,
       groups,
@@ -619,7 +630,7 @@ export const getPoList = async ({
 
   const needle = keyword.toLowerCase();
   const typeNeedle = typeWord.toLowerCase();
-  const filtered = demoStore.allRows()
+  const matched = demoStore.allRows()
     .filter(
       (row) => matchType(row.mat_type, groups)
         && matchItemType(row, typeNeedle)
@@ -627,13 +638,17 @@ export const getPoList = async ({
         && matchNcc(row, nccKey)
         && (allDates || matchWindow(row, window)),
     )
-    .map(normalizeRow)
-    .filter((row) => {
-      if (!placedKeys) return !shortage || isShortage(row);
-      const pending = pendingRow(row);
-      if (shortage) return pending;
-      return placedQtyOf(placedKeys, keyOfRow(row)) <= 0 && !pending;
-    });
+    .map(normalizeRow);
+  /* Cùng quy ước với nhánh SQL: tách hai nhóm rồi mới lấy nhóm đang xem. */
+  const isDemoDefault = (row) => !placedKeys
+    ? !isShortage(row)
+    : placedQtyOf(placedKeys, keyOfRow(row)) <= 0 && !pendingRow(row);
+  const isDemoPending = (row) => (placedKeys ? pendingRow(row) : isShortage(row));
+  const defaultRows = matched.filter(isDemoDefault);
+  const shortRows = matched.filter(isDemoPending);
+  const filtered = shortage ? shortRows : defaultRows;
+  const listTotal = defaultRows.length;
+  const shortageTotal = shortRows.length;
 
   const direction = sortDirection === 'ASC' ? 1 : -1;
   const sorted = [...filtered].sort((a, b) => {
@@ -656,6 +671,8 @@ export const getPoList = async ({
     page: currentPage,
     pageSize: size,
     total: filtered.length,
+    shortageTotal,
+    listTotal,
     scope,
     ncc: nccKey,
     groups,

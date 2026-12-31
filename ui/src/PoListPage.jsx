@@ -13,6 +13,8 @@ import PoDetailDrawer from './components/PoDetailDrawer.jsx';
 import SettingsModal from './components/SettingsModal.jsx';
 import ChangePasswordModal from './components/ChangePasswordModal.jsx';
 import ShelfPlaceModal from './components/ShelfPlaceModal.jsx';
+import ShelfMoveModal from './components/ShelfMoveModal.jsx';
+import PlacementHistoryModal from './components/PlacementHistoryModal.jsx';
 import WarehousePage from './components/WarehousePage.jsx';
 import DashboardPage from './components/DashboardPage.jsx';
 import UsersPage from './components/UsersPage.jsx';
@@ -64,13 +66,18 @@ export default function PoListPage({
   // Kệ PO: danh sách khoá PO người dùng tự chọn + các dòng đang tick trên bảng.
   // Chọn dòng lưu kèm dữ liệu dòng (Map khoá → dòng) để tick ở nhiều trang vẫn lên kệ đủ.
   const [shelfKeys, setShelfKeys] = useState([]);
-  const [shelfLocs, setShelfLocs] = useState(() => new Map());
+  const shelfLocs = useMemo(() => new Map(), []);
   const [selected, setSelected] = useState(() => new Map());
   const [shelfBusy, setShelfBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [dataModeBusy, setDataModeBusy] = useState(false);
   const [dataModeError, setDataModeError] = useState('');
   const [placeItems, setPlaceItems] = useState(null);
+  /* "Đổi ô kệ" cho dòng đã nằm trên kệ: mở đúng hộp chuyển ô (không mở hộp lên kệ).
+     moveAsk = { entry, fromLoc, wh } — entry dựng từ dòng PO + số đang nằm trong ô. */
+  const [moveAsk, setMoveAsk] = useState(null);
+  /* Hộp riêng "Lịch sử lên kệ" của tài khoản (mở từ menu tài khoản). */
+  const [historyOpen, setHistoryOpen] = useState(false);
   /* Quét mã ô kệ: `scanOpen` mở máy ảnh, `targetLocs` là các ô đã quét — mọi lần "Lên kệ"
      tiếp theo sẽ xếp vào đúng các ô này thay vì để hệ thống tự gợi ý. Quét được nhiều ô
      một lần: hàng nhiều thì chia một PO ra 2–3 ô. */
@@ -104,21 +111,9 @@ export default function PoListPage({
     return () => controller.abort();
   }, [reloadToken]);
 
-  // Kệ PO đã lưu của tài khoản (kèm vị trí kệ trong kho F3 nếu đã lên kệ).
-  useEffect(() => {
-    const controller = new AbortController();
-    api.myShelf(controller.signal)
-      .then((result) => {
-        const items = result.items ?? [];
-        setShelfKeys(items.map((item) => item.key));
-        setShelfLocs(new Map(items.filter((item) => item.loc).map((item) => [item.key, { loc: item.loc, on: item.on || '', slots: item.slots || [] }])));
-      })
-      .catch(() => {
-        setShelfKeys([]);
-        setShelfLocs(new Map());
-      });
-    return () => controller.abort();
-  }, [reloadToken]);
+  /* Trước đây màn hình này tải thêm "kệ PO của tôi" (/api/me/shelf) để vẽ nhãn ô kệ và tab
+     "PO đã lên kệ". Tab đó đã chuyển sang mục Tài khoản (đọc bảng lịch sử riêng), nhãn ô kệ
+     thì máy chủ gửi kèm từng dòng (shelf_loc), nên bỏ lần gọi nặng này cho danh sách nhẹ hơn. */
 
   // Dãy kệ tài khoản tự khai báo là mình quản lý (dùng cho gợi ý ô trống).
   useEffect(() => {
@@ -292,22 +287,22 @@ export default function PoListPage({
     setSettings(null);
   };
 
-  const sort = (key) => {
+  const sort = useCallback((key) => {
     setApplied((current) => ({
       ...current,
       page: 1,
       sortBy: key,
       sortDir: current.sortBy === key && current.sortDir === 'asc' ? 'desc' : 'asc',
     }));
-  };
+  }, []);
 
-  const changePage = (page) => {
+  const changePage = useCallback((page) => {
     setApplied((current) => ({ ...current, page: Math.max(1, page) }));
-  };
+  }, []);
 
-  const changePageSize = (pageSize) => {
+  const changePageSize = useCallback((pageSize) => {
     setApplied((current) => ({ ...current, pageSize, page: 1 }));
-  };
+  }, []);
 
   /* ------------------------------ Kệ PO ------------------------------ */
 
@@ -366,12 +361,55 @@ export default function PoListPage({
     setApplied((current) => ({ ...current, short: !current.short, shelf: false, page: 1 }));
   }, []);
 
-  /** Mở hộp thoại chọn ô kệ kho F3 cho các PO đang tick. */
-  const addToShelf = () => {
+  /**
+   * Nút dưới bảng là "Lên kệ" hay "Đổi ô kệ" tuỳ dòng đang tick:
+   * - Chưa nằm trên kệ  → mở hộp "Lên kệ" (chọn ô + nhập số lượng lần này).
+   * - Đã nằm trên kệ rồi → mở hộp "Chuyển ô kệ" của đúng ô đang chứa PO đó.
+   * Trước đây cả hai đều mở hộp lên kệ nên bấm "Đổi ô kệ" mà lại thấy form nhập số lượng.
+   */
+  const addToShelf = useCallback(async () => {
     const rows = [...selected.values()].filter(Boolean);
     if (!rows.length || shelfBusy) return;
-    setPlaceItems(rows);
-  };
+    const onShelf = (row) => Boolean(row?.shelf_loc) || shelfLocs.has(shelfKeyOf(row));
+    if (!rows.every(onShelf)) {
+      setPlaceItems(rows);
+      return;
+    }
+    if (rows.length > 1) {
+      setNotice(t('shelf.moveOneOnly'));
+      return;
+    }
+    /* Một dòng đã trên kệ: lấy đúng ô + số đang nằm trong ô để mở hộp chuyển ô. */
+    const row = rows[0];
+    const key = shelfKeyOf(row);
+    setShelfBusy(true);
+    try {
+      const result = await api.slotsOf(key);
+      const slots = Array.isArray(result?.slots) ? result.slots : [];
+      const slot = slots[0];
+      if (!slot?.loc) {
+        setNotice(t('shelf.moveNoSlot'));
+        return;
+      }
+      setMoveAsk({
+        entry: {
+          key,
+          po_no: row.po_no,
+          po_id: row.po_id,
+          mat_no: row.mat_no,
+          mat_name: row.mat_name,
+          qty: Number(slot.qty) || 0,
+          unit: slot.unit || row.unit || '',
+        },
+        fromLoc: slot.loc,
+        wh: warehouseOfLoc(slot.loc) || 'F3',
+      });
+    } catch {
+      setNotice(t('shelf.moveNoSlot'));
+    } finally {
+      setShelfBusy(false);
+    }
+  }, [selected, shelfBusy, shelfLocs, t]);
 
   /**
    * Xếp xong: cập nhật danh sách.
@@ -430,14 +468,14 @@ export default function PoListPage({
    * Một PO có thể nằm trên kệ của kho F3 hoặc F10, nên khi bỏ khỏi kệ phải gỡ đúng kho
    * mà PO đó đang nằm. Không tra được vị trí thì gỡ ở cả hai kho cho chắc.
    */
-  const warehousesOfKey = (key) => {
+  const warehousesOfKey = useCallback((key) => {
     const info = shelfLocs.get(key);
     const locs = [info?.loc, ...(info?.slots ?? []).map((slot) => slot.loc)].filter(Boolean);
     const found = [...new Set(locs.map(warehouseOfLoc).filter(Boolean))];
     return found.length ? found : WAREHOUSES;
-  };
+  }, [shelfLocs]);
 
-  const removeFromShelf = async () => {
+  const removeFromShelf = useCallback(async () => {
     const keys = [...selected.keys()];
     if (!keys.length || shelfBusy) return;
     setShelfBusy(true);
@@ -463,7 +501,7 @@ export default function PoListPage({
     } finally {
       setShelfBusy(false);
     }
-  };
+  }, [selected, shelfBusy, warehousesOfKey, t]);
 
   /* Bật/tắt dữ liệu mẫu: đổi tại chỗ, giữ nguyên tab và bộ lọc đang xem — không tải lại cả trang */
   const toggleDataMode = async () => {
@@ -486,6 +524,14 @@ export default function PoListPage({
       setDataModeBusy(false);
     }
   };
+
+  /* Các hàm dưới đây truyền cho bảng PO: giữ tham chiếu cố định để mở/đóng "Chi tiết PO"
+     không kéo cả bảng vẽ lại (nguyên nhân bảng bị giật khi đóng mở chi tiết). */
+  const openStock = useCallback(() => setStockOpen(true), []);
+  const openScan = useCallback(() => setScanOpen(true), []);
+  const toggleAll = useCallback(() => setForceAll((value) => !value), []);
+  const retryList = useCallback(() => setReloadToken((value) => value + 1), []);
+  const clearTargetLocs = useCallback(() => setTargetLocs([]), []);
 
   return (
     <div className="shell">
@@ -517,6 +563,7 @@ export default function PoListPage({
           onOpenUsers={() => setView('users')}
           onOpenGroups={() => setSettings('groups')}
           onOpenRacks={() => setSettings('racks')}
+          onOpenHistory={() => setHistoryOpen(true)}
           onChangePassword={() => setPasswordOpen(true)}
           onScan={() => setScanOpen(true)}
           onPickLang={savePrimaryLang}
@@ -551,14 +598,14 @@ export default function PoListPage({
             onSearchKeyword={searchKeyword}
             onClearKeyword={clearKeyword}
             onNcc={changeNcc}
-            onOpenStock={() => setStockOpen(true)}
-            onScan={() => setScanOpen(true)}
-            onToggleAll={() => setForceAll((value) => !value)}
+            onOpenStock={openStock}
+            onScan={openScan}
+            onToggleAll={toggleAll}
             onSort={sort}
             onRow={setDetail}
             onPage={changePage}
             onPageSize={changePageSize}
-            onRetry={() => setReloadToken((value) => value + 1)}
+            onRetry={retryList}
             onClearSearch={clearKeyword}
             mode={data?.mode ?? mode}
             selected={selected}
@@ -566,6 +613,7 @@ export default function PoListPage({
             shelfKeys={shelfKeyLookup}
             shelfLocs={shelfLocs}
             shelfCount={shelfKeys.length}
+            shortageCount={data?.shortageTotal ?? 0}
             shelfMode={Boolean(applied.shelf)}
             shelfBusy={shelfBusy}
             notice={notice}
@@ -577,7 +625,7 @@ export default function PoListPage({
             onToggleShelfMode={toggleShelfMode}
             targetLocs={targetLocs}
             onRemoveTarget={removeTarget}
-            onClearTarget={() => setTargetLocs([])}
+            onClearTarget={clearTargetLocs}
             readOnly={user?.role === 'guest'}
           />
         </div>
@@ -632,6 +680,29 @@ export default function PoListPage({
           }}
         />
       )}
+
+      {/* Bấm "Xếp lại / đổi ô kệ" cho dòng đã trên kệ: mở đúng hộp chuyển ô, không mở hộp lên kệ. */}
+      {moveAsk && (
+        <ShelfMoveModal
+          entry={moveAsk.entry}
+          fromLoc={moveAsk.fromLoc}
+          wh={moveAsk.wh}
+          racks={myRacks}
+          onClose={() => setMoveAsk(null)}
+          onConfigureRacks={() => {
+            setMoveAsk(null);
+            setSettings('racks');
+          }}
+          onMoved={() => {
+            setMoveAsk(null);
+            setSelected(new Map());
+            setNotice(t('shelf.moved'));
+            setReloadToken((value) => value + 1);
+          }}
+        />
+      )}
+
+      {historyOpen && <PlacementHistoryModal onClose={() => setHistoryOpen(false)} />}
 
       {scanOpen && <ScanQrModal onClose={() => setScanOpen(false)} onPick={pickedLoc} />}
 
