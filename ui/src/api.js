@@ -132,11 +132,11 @@ const COUNT_TTL = 12000;
 const countCache = new Map();
 const countBusy = new Map();
 
-const readCount = (path) => {
+const readCount = (path, signal) => {
   const hit = countCache.get(path);
   if (hit && Date.now() - hit.at < COUNT_TTL) return Promise.resolve(hit.data);
   if (countBusy.has(path)) return countBusy.get(path);
-  const job = request(path)
+  const job = request(path, { signal })
     .then((data) => { countCache.set(path, { at: Date.now(), data }); return data; })
     .finally(() => { countBusy.delete(path); });
   countBusy.set(path, job);
@@ -180,6 +180,14 @@ export const api = {
   myNotices: (signal) => request('/api/me/notices', { signal }),
   readNotices: (ids) =>
     request('/api/me/notices/read', { method: 'POST', body: JSON.stringify({ ids }) }),
+
+  /**
+   * Một câu hỏi cho mọi số báo đỏ (phiếu mới sang Kho chưa xem + yêu cầu nhập kho
+   * chưa đọc + phiếu phát liệu chờ duyệt). "Đã xem" lưu theo tài khoản trên server.
+   */
+  noticeSummary: (signal) => readCount('/api/notices/summary', signal),
+  noticeRead: (kind, keys) =>
+    request('/api/notices/read', { method: 'POST', body: JSON.stringify({ kind, keys }) }),
 
   /* Tài khoản đang hoạt động để chọn người nhận yêu cầu nhập kho (văn thư). */
   recipients: (signal) => request('/api/me/recipients', { signal }),

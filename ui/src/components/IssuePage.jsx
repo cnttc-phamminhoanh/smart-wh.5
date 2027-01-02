@@ -7,12 +7,16 @@ import {
 import { api } from '../api.js';
 import { formatDate, formatNumber } from '../lib/format.js';
 import { useI18n } from '../lib/i18n.jsx';
+import { toast } from './Toast.jsx';
 
 /**
  * Phiếu phát liệu: PMC ra lệnh phát liệu bên ERP (WLAGI), thông báo hiện ở đây
  * cho quản kho xem và duyệt. Ứng dụng chỉ đọc ERP, trạng thái duyệt lưu ở swh.issue_notice.
  */
-const FILTERS = ['new', 'seen', 'approved', ''];
+/* Bộ lọc trạng thái: 'pending' = chờ duyệt (chưa xem hoặc đã xem nhưng chưa duyệt).
+   Trước đây tách "Chưa xem" và "Đã xem" thành 2 nút — nhưng mở phiếu để xem là việc
+   tất yếu trước khi duyệt, nên nút "Đã xem" không giúp lọc gì, chỉ làm rối. */
+const FILTERS = ['pending', 'approved', ''];
 
 /* rem của ERP dạng "已下达 - 2026-12-15 11:22:56": chỉ lấy phần thời điểm. */
 const releaseAt = (rem) => {
@@ -31,7 +35,7 @@ const hasTextSelection = () => {
   return Boolean(selection && !selection.isCollapsed && selection.toString().trim());
 };
 
-export default function IssuePage({ active = true }) {
+export default function IssuePage({ active = true, onSummary }) {
   const { t } = useI18n();
 
   /* Mã kho trong ERP (st_no) đổi ra tên kho theo ngôn ngữ đang dùng.
@@ -44,14 +48,13 @@ export default function IssuePage({ active = true }) {
     return label === key ? t('issue.whOther', { code: raw }) : label;
   };
 
-  const [status, setStatus] = useState('new');
+  const [status, setStatus] = useState('pending');
   const [q, setQ] = useState('');
   const [term, setTerm] = useState('');
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [openNo, setOpenNo] = useState('');
   const [detail, setDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -89,13 +92,15 @@ export default function IssuePage({ active = true }) {
       /* Đổi tab trong lúc chờ: kết quả của tab cũ về muộn thì bỏ, không ghi đè danh sách mới. */
       if (signal?.aborted) return;
       setData({ ...result, key });
+      /* Đếm cùng phép với số trên tab (chờ duyệt = chưa xem + đã xem), hết lệch nhau. */
+      onSummary?.(result?.summary);
       setError('');
     } catch (err) {
       if (err?.name !== 'AbortError') setError(err?.message || t('issue.loadFail'));
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [term, status, page, t]);
+  }, [term, status, page, t, onSummary]);
 
   useEffect(() => {
     if (!active) return undefined;
@@ -104,14 +109,8 @@ export default function IssuePage({ active = true }) {
     return () => controller.abort();
   }, [active, load]);
 
-  useEffect(() => {
-    if (!notice) return undefined;
-    const timer = setTimeout(() => setNotice(''), 3500);
-    return () => clearTimeout(timer);
-  }, [notice]);
-
-  /* Cập nhật tại chỗ: dòng vừa xem chuyển 'Đã xem', số đếm trên tab giảm 1.
-     Giữ dòng lại trong danh sách để còn bấm duyệt tiếp — chỉ đổi nhãn trạng thái. */
+  /* Cập nhật tại chỗ: dòng vừa xem chuyển 'Đã xem'. Giữ dòng lại trong danh sách để còn
+     bấm duyệt tiếp — chỉ đổi nhãn trạng thái; số "chờ duyệt" không đổi (vẫn phải duyệt). */
   const markSeenLocally = (sheetNo) => {
     setData((current) => {
       if (!current) return current;
@@ -174,11 +173,11 @@ export default function IssuePage({ active = true }) {
     setBusy(true);
     try {
       await api.approveIssue(openNo, note);
-      setNotice(t('issue.approved', { no: openNo }));
+      toast(t('issue.approved', { no: openNo }));
       closeDetail();
       load();
     } catch (err) {
-      setError(err?.message || t('issue.approveFail'));
+      toast(err?.message || t('issue.approveFail'), { kind: 'warn' });
     } finally {
       setBusy(false);
     }
@@ -214,6 +213,7 @@ export default function IssuePage({ active = true }) {
   const end = Math.min(page * pageSize, total);
 
   const statusLabel = useMemo(() => ({
+    pending: t('issue.status.pending'),
     new: t('issue.status.new'),
     seen: t('issue.status.seen'),
     approved: t('issue.status.approved'),
@@ -233,9 +233,15 @@ export default function IssuePage({ active = true }) {
     };
   }, [detail]);
 
-  const summary = data?.summary ?? {};  const allCount = (summary.new ?? 0) + (summary.seen ?? 0)
+  const summary = data?.summary ?? {};
+  const allCount = (summary.new ?? 0) + (summary.seen ?? 0)
     + (summary.approved ?? 0) + (summary.rejected ?? 0);
-  const countOf = { '': allCount, new: summary.new, seen: summary.seen, approved: summary.approved };
+  /* Cùng phép đếm "chờ duyệt" với server (pending) — không tự cộng lại để khỏi lệch. */
+  const countOf = {
+    '': allCount,
+    pending: summary.pending ?? ((summary.new ?? 0) + (summary.seen ?? 0)),
+    approved: summary.approved,
+  };
 
   return (
     <div className="issue-page">
@@ -337,13 +343,6 @@ export default function IssuePage({ active = true }) {
               {' '}
               {t('issue.reload')}
             </button>
-          </div>
-        )}
-
-        {notice && (
-          <div className="issue-toast">
-            <Check size={14} />
-            {notice}
           </div>
         )}
 
@@ -638,19 +637,24 @@ export default function IssuePage({ active = true }) {
                     </em>
                   ) : (
                     <>
-                      <input
-                        className="issue-note"
-                        type="text"
-                        maxLength={200}
-                        value={note}
-                        onChange={(event) => setNote(event.target.value)}
-                        placeholder={t('issue.notePh')}
-                      />
-                      <button type="button" className="btn btn-primary issue-approve" onClick={approve} disabled={busy}>
-                        <Check size={15} />
-                        {' '}
-                        {busy ? t('wh.saving') : t('issue.approve')}
-                      </button>
+                      <div className="issue-approve-row">
+                        <input
+                          className="issue-note"
+                          type="text"
+                          maxLength={200}
+                          value={note}
+                          onChange={(event) => setNote(event.target.value)}
+                          placeholder={t('issue.notePh')}
+                        />
+                        <button type="button" className="btn btn-primary issue-approve" onClick={approve} disabled={busy}>
+                          <Check size={15} />
+                          {' '}
+                          {busy ? t('wh.saving') : t('issue.approve')}
+                        </button>
+                      </div>
+                      {/* Nói rõ bấm "Duyệt" sẽ làm gì — để người dùng không tưởng là app tự
+                          tạo phiếu xuất kho bên ERP. */}
+                      <p className="issue-approve-hint">{t('issue.approveHint')}</p>
                     </>
                   )}
                 </div>

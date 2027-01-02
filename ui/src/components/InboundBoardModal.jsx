@@ -27,22 +27,22 @@ const BOARD_TTL = 60000;
 let boardCache = null;
 let boardAt = 0;
 
-/* Phiếu đã bấm "Xem" một lần thì thôi nhắc lại trên máy này — tránh việc mở hộp
-   lần nào cũng thấy đúng một thông báo cũ. Dòng vẫn được tô sáng vì vẫn là phiếu mới. */
-const SEEN_KEY = 'swh.nb.movedSeen';
-const readSeen = () => {
+/* Tab đang mở được nhớ theo máy (thói quen thao tác, không phải dữ liệu).
+   Còn "phiếu nào đã xem" thì KHÔNG nhớ trên máy nữa: server lưu theo tài khoản
+   (swh.notice_reads) để mọi máy của cùng tài khoản thấy cùng số báo đỏ. */
+const TAB_KEY = 'swh.nb.tab';
+const readTab = () => {
   try {
-    const raw = window.localStorage.getItem(SEEN_KEY);
-    const list = raw ? JSON.parse(raw) : [];
-    return new Set(Array.isArray(list) ? list.map(String) : []);
+    const value = window.localStorage.getItem(TAB_KEY);
+    return value === 'iqc' || value === 'kho' ? value : 'kho';
   } catch {
-    return new Set();
+    return 'kho';
   }
 };
-const writeSeen = (set) => {
+const writeTab = (value) => {
   try {
-    window.localStorage.setItem(SEEN_KEY, JSON.stringify([...set].slice(-200)));
-  } catch { /* trình duyệt chặn lưu thì thôi, chỉ mất phần nhắc lại */ }
+    window.localStorage.setItem(TAB_KEY, value);
+  } catch { /* chặn lưu thì thôi, mở hộp vẫn mặc định tab Kho */ }
 };
 
 /**
@@ -55,17 +55,30 @@ const writeSeen = (set) => {
  * Hộp này chủ yếu dùng trên điện thoại / iPad nên mỗi phiếu có thêm dạng "thẻ"
  * (mã phiếu, mã NPL, số lượng, số lô, ngày) thay cho bảng 9 cột bị cắt.
  * Dữ liệu đọc từ ERP; tài khoản chưa đủ quyền thì hộp báo rõ thiếu quyền bảng nào.
+ *
+ * `onUnreadChange` : báo cho trang cha biết số phiếu mới chưa xem vừa đổi
+ *                    (để số trên chuông cập nhật ngay, không chờ vòng quét tiếp theo).
  */
-export default function InboundBoardModal({ onClose }) {
+export default function InboundBoardModal({ onClose, onUnreadChange }) {
   const { t } = useI18n();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState('iqc');
+  const [tab, setTabState] = useState(readTab);
+  const [onlyNew, setOnlyNew] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  /** Đổi tab thì nhớ luôn cho lần mở sau: người kho chỉ làm việc ở tab Kho. */
+  const setTab = useCallback((value) => {
+    setTabState(value);
+    writeTab(value);
+  }, []);
+
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [moved, setMoved] = useState([]);
-  const [seen, setSeen] = useState(readSeen);
+  /* Phiếu mới mà tài khoản này CHƯA xem — server tính, không còn theo máy. */
+  const [unread, setUnread] = useState([]);
   const alive = useRef(true);
 
   const load = useCallback(async (force = false, silent = false) => {
@@ -74,6 +87,7 @@ export default function InboundBoardModal({ onClose }) {
     if (!force && !silent && boardCache && Date.now() - boardAt < BOARD_TTL) {
       setData(boardCache);
       setMoved(boardCache?.kho?.moved ?? []);
+      setUnread(boardCache?.kho?.unread ?? []);
       setLoading(false);
       setError('');
       return;
@@ -87,6 +101,7 @@ export default function InboundBoardModal({ onClose }) {
       boardAt = Date.now();
       setData(result);
       setMoved(result?.kho?.moved ?? []);
+      setUnread(result?.kho?.unread ?? []);
     } catch (err) {
       if (!alive.current) return;
       if (!silent) setError(err?.message || t('nb.error'));
@@ -116,30 +131,57 @@ export default function InboundBoardModal({ onClose }) {
   const activeStep = STEP_OF_TAB[tab] ?? 1;
   const movedSet = useMemo(() => new Set(moved), [moved]);
 
-  /* Thông báo chỉ nhắc những phiếu chưa bấm "Xem" trên máy này. */
-  const movedNew = useMemo(() => moved.filter((sheet) => !seen.has(sheet)), [moved, seen]);
+  /* Chỉ nhắc những phiếu tài khoản này chưa bấm "Xem" (server tính theo tài khoản). */
+  const movedNew = unread;
 
-  const markMovedSeen = () => {
-    const next = new Set(seen);
-    moved.forEach((sheet) => next.add(sheet));
-    setSeen(next);
-    writeSeen(next);
+  const markMovedSeen = async () => {
+    const keys = [...moved];
+    setUnread((list) => list.filter((sheet) => !keys.includes(sheet)));
     setTab('kho');
+    onUnreadChange?.();
+    try {
+      await api.noticeRead('inbound_moved', keys);
+    } catch { /* lỗi mạng thì lần sau vẫn nhắc lại, không mất gì */ }
+    onUnreadChange?.();
+  };
+
+  /* Chép mã các phiếu mới để dán sang ERP khi tạo phiếu nhập kho — khỏi phải
+     nhìn rồi gõ lại từng số phiếu. */
+  const copyNewSheets = async () => {
+    const list = [...new Set(movedNew)];
+    if (!list.length) return;
+    const text = list.join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const area = document.createElement('textarea');
+      area.value = text;
+      document.body.appendChild(area);
+      area.select();
+      try { document.execCommand('copy'); } catch { /* trình duyệt chặn thì thôi */ }
+      area.remove();
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
   };
 
   /* Lọc theo ô tìm kiếm ngay trên máy: danh sách mỗi lần chỉ vài trăm dòng. */
   const rows = useMemo(() => {
     const list = table?.rows ?? [];
     const key = q.trim().toLowerCase();
-    if (!key) return list;
-    return list.filter((row) => (
-      row.sheetNo.toLowerCase().includes(key)
-      || row.matNo.toLowerCase().includes(key)
-      || row.matName.toLowerCase().includes(key)
-      || row.moNo.toLowerCase().includes(key)
-      || row.lot.toLowerCase().includes(key)
-    ));
-  }, [table, q]);
+    const filtered = key
+      ? list.filter((row) => (
+        row.sheetNo.toLowerCase().includes(key)
+        || row.matNo.toLowerCase().includes(key)
+        || row.matName.toLowerCase().includes(key)
+        || row.moNo.toLowerCase().includes(key)
+        || row.lot.toLowerCase().includes(key)
+      ))
+      : list;
+    /* "Chỉ dòng mới": bỏ phần tồn đọng đã duyệt từ lâu để người kho thấy ngay việc
+       cần làm hôm nay (phiếu vừa chuyển sang kho trong 7 ngày). */
+    return onlyNew && tab === 'kho' ? filtered.filter((row) => movedSet.has(row.sheetNo)) : filtered;
+  }, [table, q, onlyNew, tab, movedSet]);
 
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const current = Math.min(page, pages);
@@ -251,6 +293,20 @@ export default function InboundBoardModal({ onClose }) {
               </button>
             ))}
           </div>
+          {/* Lọc nhanh: chỉ giữ phiếu vừa chuyển sang kho, bỏ phần tồn đọng đã duyệt lâu. */}
+          {tab === 'kho' && moved.length > 0 && (
+            <button
+              type="button"
+              className="nb-only-new"
+              data-on={onlyNew ? 'true' : undefined}
+              aria-pressed={onlyNew}
+              onClick={() => setOnlyNew((value) => !value)}
+              title={t('nb.onlyNewHint')}
+            >
+              <Sparkles size={12} />
+              {t('nb.onlyNew', { n: moved.length })}
+            </button>
+          )}
           <label className="nb-search">
             <Search size={14} />
             <input
@@ -279,6 +335,14 @@ export default function InboundBoardModal({ onClose }) {
                 <strong>{t('nb.moved.title', { n: movedNew.length })}</strong>
                 <span>{t('nb.moved.hint')}</span>
               </div>
+              <button
+                type="button"
+                className="nb-moved-copy"
+                onClick={copyNewSheets}
+                title={t('nb.moved.copyHint')}
+              >
+                {copied ? t('nb.moved.copied') : t('nb.moved.copy')}
+              </button>
               <button
                 type="button"
                 className="nb-moved-go"
@@ -379,7 +443,9 @@ export default function InboundBoardModal({ onClose }) {
                         })}
                         {!slice.length && (
                           <tr>
-                            <td colSpan={9} className="nb-empty">{t('nb.empty')}</td>
+                            <td colSpan={9} className="nb-empty">
+                              {onlyNew && tab === 'kho' ? t('nb.emptyNew') : t('nb.empty')}
+                            </td>
                           </tr>
                         )}
                       </tbody>
@@ -424,7 +490,11 @@ export default function InboundBoardModal({ onClose }) {
                         )}
                       </article>
                     ))}
-                    {!slice.length && <div className="nb-empty nb-empty-card">{t('nb.empty')}</div>}
+                    {!slice.length && (
+                      <div className="nb-empty nb-empty-card">
+                        {onlyNew && tab === 'kho' ? t('nb.emptyNew') : t('nb.empty')}
+                      </div>
+                    )}
                   </div>
                 </>
               )}

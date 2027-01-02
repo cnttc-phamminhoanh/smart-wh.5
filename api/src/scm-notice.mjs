@@ -1,5 +1,6 @@
 import { query } from './db.mjs';
 import { sqlData } from './data-mode.mjs';
+import { readKeys as readNoticeKeys, sweepReads } from './notice-reads.mjs';
 
 /**
  * Bảng "Luồng nhập kho" — hai danh sách phiếu đang nằm ở kho 102.
@@ -200,17 +201,42 @@ const freshSheets = (rows) => [...new Set(
 )];
 
 /**
+ * Danh sách phiếu mới chuyển sang Kho — câu hỏi nhẹ (chỉ số phiếu, không JOIN tên hàng)
+ * dùng cho số báo đỏ trên chuông. Cùng điều kiện với tab Kho + cờ fresh.
+ */
+const FRESH_LIST_SQL = `
+SELECT DISTINCT a.sheet_no
+${BASE_FROM}
+${KHO_WHERE}
+  AND COALESCE(a.check_date, a1.sheet_date) >= DATEADD(day, -${FRESH_DAYS}, GETDATE())`;
+
+export const freshSheetList = async () => {
+  const rows = await query(FRESH_LIST_SQL);
+  return [...new Set(rows.map((row) => String(row.sheet_no ?? '').trim()).filter(Boolean))];
+};
+
+/**
+ * Số phiếu mới tài khoản này CHƯA xem (đã xem lưu theo tài khoản ở swh.notice_reads,
+ * nên mọi máy của cùng tài khoản thấy cùng một số). Chưa có bảng thì coi như chưa xem ai.
+ */
+export const inboundUnread = async (userId) => {
+  const [fresh, seen] = await Promise.all([freshSheetList(), readNoticeKeys(userId, 'inbound_moved')]);
+  const unread = fresh.filter((sheet) => !seen.has(sheet));
+  return { total: fresh.length, unread };
+};
+
+/**
  * Toàn bộ số liệu cho hộp "Luồng nhập kho": 2 bảng phiếu + 4 con số ở dải bước.
  * Luôn trả về đủ khoá, bảng nào lỗi thì khoá `ok` = false kèm lý do.
  */
-export const loadInboundBoard = async () => {
+export const loadInboundBoard = async ({ userId = null } = {}) => {
   if (!sqlData()) {
     return {
       at: new Date().toISOString(),
       demo: true,
       steps: { xuong: null, qc: null, kho: null, request: null },
       iqc: { ok: false, code: 'DEMO', rows: [], rowsTotal: 0, sheets: 0 },
-      kho: { ok: false, code: 'DEMO', rows: [], rowsTotal: 0, sheets: 0 },
+      kho: { ok: false, code: 'DEMO', rows: [], rowsTotal: 0, sheets: 0, moved: [], unread: [] },
     };
   }
 
@@ -221,8 +247,22 @@ export const loadInboundBoard = async () => {
     countTodayRequests(),
   ]);
 
-  /* Phiếu QA/QC vừa duyệt xong: giao diện dùng danh sách này để báo và tô sáng. */
-  kho.moved = kho.ok ? freshSheets(kho.rows) : [];
+  /* Phiếu QA/QC vừa duyệt xong: giao diện dùng danh sách này để báo và tô sáng.
+     Hỏi thẳng danh sách phiếu tươi (bảng chỉ hiện 600 dòng mới nhất, phiếu tươi có thể
+     nằm ngoài 600 dòng đó); lỗi thì mới lấy từ các dòng đang có. */
+  let moved = [];
+  if (kho.ok) {
+    try {
+      moved = await freshSheetList();
+    } catch {
+      moved = freshSheets(kho.rows);
+    }
+  }
+  kho.moved = moved;
+  /* Trong số đó, phiếu tài khoản này CHƯA xem (lưu theo tài khoản, mọi máy như nhau). */
+  const seen = await readNoticeKeys(userId, 'inbound_moved');
+  kho.unread = moved.filter((sheet) => !seen.has(sheet));
+  sweepReads();
 
   return {
     at: new Date().toISOString(),

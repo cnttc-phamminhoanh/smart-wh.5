@@ -1,22 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, Boxes, Check, ClipboardCheck, ClipboardList, Layers, X } from 'lucide-react';
+import { Bell, Boxes, Check, ClipboardCheck, ClipboardList, Layers, PackageCheck, X } from 'lucide-react';
 
 import { api } from '../api.js';
 import { formatDateTime, formatNumber } from '../lib/format.js';
 import { useI18n } from '../lib/i18n.jsx';
 
 /**
- * Hộp thông báo trong tài khoản: yêu cầu nhập kho chính thức do người khác gửi,
- * lối tắt tới danh sách phiếu phát liệu đang chờ quản kho duyệt, và 2 việc tồn kho
- * (chọn ô kệ để trừ tồn / khai kho cho lô đã lên kệ) — bấm là mở thẳng cửa xử lý.
+ * Hộp thông báo trong tài khoản: phiếu tạm nhập vừa được QA/QC duyệt chuyển sang Kho,
+ * lối tắt tới danh sách phiếu phát liệu đang chờ quản kho duyệt, yêu cầu nhập kho chính
+ * thức do người khác gửi, và 2 việc tồn kho (chọn ô kệ để trừ tồn / khai kho cho lô đã
+ * lên kệ) — bấm là mở thẳng cửa xử lý.
  * Bấm một thông báo → đánh dấu đã đọc rồi mở chi tiết để xem.
+ *
+ * Số báo đỏ trên chuông = những việc MỚI cần biết (phiếu mới sang Kho chưa xem +
+ * phiếu phát liệu chờ duyệt + yêu cầu nhập kho chưa đọc). Việc tồn kho là danh sách
+ * việc cần làm lâu dài nên chỉ liệt kê trong hộp, không cộng vào số báo đỏ.
  */
 export default function NoticeBell({
   enabled = true,
   issueCount = 0,
+  inbound,
   stock,
   onOpenIssues,
+  onOpenInbound,
   onOpenStock,
+  onRequestsChange,
 }) {
   const { t } = useI18n();
   const [items, setItems] = useState([]);
@@ -24,6 +32,8 @@ export default function NoticeBell({
   const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState(null);
   const wrapRef = useRef(null);
+  const inboundNew = Number(inbound?.unread) || 0;
+  const inboundTotal = Number(inbound?.total) || 0;
 
   const load = useCallback((signal) => {
     if (!enabled) return Promise.resolve();
@@ -73,6 +83,9 @@ export default function NoticeBell({
   const stockSt = Number(stock?.st) || 0;
   const stockTotal = stockDed + stockSt;
 
+  /* Chỉ những thứ "mới phát sinh" mới làm chuông đỏ; việc tồn kho là việc tồn đọng. */
+  const badge = inboundNew + issueCount + unread;
+
   /* 2 việc tồn kho hiện chung hộp này; bấm là mở đúng tab trong cửa "Thông báo". */
   const stockRows = [
     { tab: 'ded', n: stockDed, Icon: Layers, text: 'stock.bell.ded', sub: 'stock.bell.dedSub' },
@@ -88,6 +101,7 @@ export default function NoticeBell({
     setUnread((current) => Math.max(0, current - 1));
     try {
       await api.readNotices([item.id]);
+      onRequestsChange?.();
     } catch {
       /* đánh dấu lỗi thì lần mở sau thử lại, không chặn việc xem */
     }
@@ -100,6 +114,7 @@ export default function NoticeBell({
     setUnread(0);
     try {
       await api.readNotices(ids);
+      onRequestsChange?.();
     } catch {
       await load();
     }
@@ -117,9 +132,9 @@ export default function NoticeBell({
         aria-expanded={open}
       >
         <Bell size={16} />
-        {unread + issueCount + stockTotal > 0 && (
-          <span className="notice-dot">
-            {unread + issueCount + stockTotal > 9 ? '9+' : unread + issueCount + stockTotal}
+        {badge > 0 && (
+          <span className="notice-dot" title={t('notice.badgeHint', { n: badge })}>
+            {badge > 9 ? '9+' : badge}
           </span>
         )}
       </button>
@@ -136,6 +151,30 @@ export default function NoticeBell({
             )}
           </div>
           <div className="notice-list">
+            {inboundNew > 0 && (
+              <button
+                type="button"
+                className="notice-item"
+                data-unread="true"
+                onClick={() => {
+                  setOpen(false);
+                  onOpenInbound?.();
+                }}
+              >
+                <span className="notice-item-icon">
+                  <PackageCheck size={13} />
+                </span>
+                <span className="notice-item-main">
+                  <b>{t('notice.inboundTitle', { n: formatNumber(inboundNew) })}</b>
+                  <span className="notice-item-mat">
+                    {inboundTotal > inboundNew
+                      ? t('notice.inboundSubSome', { total: formatNumber(inboundTotal) })
+                      : t('notice.inboundSub')}
+                  </span>
+                </span>
+                <span className="notice-item-mark" aria-hidden="true" />
+              </button>
+            )}
             {issueCount > 0 && (
               <button
                 type="button"
@@ -177,7 +216,7 @@ export default function NoticeBell({
                 <span className="notice-item-mark" aria-hidden="true" />
               </button>
             ))}
-            {items.length === 0 && issueCount === 0 && stockTotal === 0 && (
+            {items.length === 0 && issueCount === 0 && inboundNew === 0 && stockTotal === 0 && (
               <div className="notice-empty">{t('notice.empty')}</div>
             )}
             {items.map((item) => (

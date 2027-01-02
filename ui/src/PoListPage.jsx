@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { api } from './api.js';
+import { api, clearCountCache } from './api.js';
 import { shelfKeyOf } from './lib/shelf.js';
 import { WAREHOUSES, warehouseOfLoc } from './lib/warehouse.js';
 import { useI18n } from './lib/i18n.jsx';
 import useAutoRefresh from './lib/useAutoRefresh.js';
 import AppHeader from './components/AppHeader.jsx';
+import ToastHost, { toast } from './components/Toast.jsx';
 import FilterBar from './components/FilterBar.jsx';
 import StatsBar from './components/StatsBar.jsx';
 import PoTable from './components/PoTable.jsx';
@@ -69,10 +70,15 @@ export default function PoListPage({
   const shelfLocs = useMemo(() => new Map(), []);
   const [selected, setSelected] = useState(() => new Map());
   const [shelfBusy, setShelfBusy] = useState(false);
-  const [notice, setNotice] = useState('');
+  /* Phản hồi thao tác (lên kệ / bỏ khỏi kệ / chuyển ô / quét tem): toast trượt ra góc
+     phải dưới rồi tự tắt — thay cho dòng chữ cũ nằm trong bảng. */
+  const notify = useCallback((text, options) => { if (text) toast(text, options); }, []);
+  const notifyWarn = useCallback((text) => { if (text) toast(text, { kind: 'warn' }); }, []);
   const [dataModeBusy, setDataModeBusy] = useState(false);
   const [dataModeError, setDataModeError] = useState('');
   const [placeItems, setPlaceItems] = useState(null);
+  /* Nhắc trong hộp lên kệ: "bỏ N dòng đã xếp đủ" khi tick nhiều dòng ở tab chưa về đủ. */
+  const [placeWarn, setPlaceWarn] = useState('');
   /* "Đổi ô kệ" cho dòng đã nằm trên kệ: mở đúng hộp chuyển ô (không mở hộp lên kệ).
      moveAsk = { entry, fromLoc, wh } — entry dựng từ dòng PO + số đang nằm trong ô. */
   const [moveAsk, setMoveAsk] = useState(null);
@@ -124,13 +130,6 @@ export default function PoListPage({
     return () => controller.abort();
   }, [reloadToken]);
 
-  // Thông báo nhỏ sau khi lên kệ / bỏ khỏi kệ, tự tắt sau vài giây.
-  useEffect(() => {
-    if (!notice) return undefined;
-    const timer = setTimeout(() => setNotice(''), 3000);
-    return () => clearTimeout(timer);
-  }, [notice]);
-
   /* Quét tem bằng camera điện thoại (ngoài app): đường dẫn trên tem có `?o=<mã ô>`.
      App đọc sẵn mã đó rồi truyền vào đây, việc còn lại là kiểm tra ô có thật trong sơ đồ
      không, chọn làm ô đích và mở thẳng danh sách PO — nếu không mở danh sách thì người quét
@@ -146,16 +145,16 @@ export default function PoListPage({
         setView('list');
         /* Ô có mã đúng dạng nhưng không nằm trong sơ đồ: máy chủ vẫn trả về, chỉ thiếu dãy. */
         if (!info?.loc || !info.rack) {
-          setNotice(t('scan.deepBad', { loc: initialScanLoc }));
+          notifyWarn(t('scan.deepBad', { loc: initialScanLoc }));
           return;
         }
         setTargetLocs([info]);
-        setNotice(t('scan.deepOk', { loc: info.loc }));
+        notify(t('scan.deepOk', { loc: info.loc }));
       })
       .catch(() => {
         if (!alive) return;
         setView('list');
-        setNotice(t('scan.deepBad', { loc: initialScanLoc }));
+        notifyWarn(t('scan.deepBad', { loc: initialScanLoc }));
       });
     return () => {
       alive = false;
@@ -163,12 +162,14 @@ export default function PoListPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialScanLoc]);
 
-  // Số phiếu phát liệu chưa duyệt: hiện trên tab, làm mới mỗi phút.
+  /* Số phiếu phát liệu CHỜ DUYỆT (chưa xem + đã xem nhưng chưa duyệt): hiện trên tab.
+     Trước đây lấy số "chưa xem" ở header nhưng số "chờ duyệt" ở trang phát liệu nên hai
+     chỗ lệch nhau; giờ cả hai dùng cùng một phép đếm (summary.pending) từ server. */
   useEffect(() => {
     const controller = new AbortController();
     const tick = () => {
       api.issuesSummary(controller.signal)
-        .then((result) => setIssueCount(result?.new ?? 0))
+        .then((result) => setIssueCount(result?.pending ?? (result?.new ?? 0)))
         .catch(() => null);
     };
     tick();
@@ -178,6 +179,41 @@ export default function PoListPage({
       clearInterval(timer);
     };
   }, [reloadToken]);
+
+  /* Số báo đỏ trên chuông: hỏi server gọn mỗi 30 giây + khi quay lại tab. "Đã xem" lưu
+     theo TÀI KHOẢN trên server nên máy khác trình duyệt khác của cùng tài khoản thấy
+     đúng số này, không phụ thuộc máy đang dùng. */
+  const [inboundNotif, setInboundNotif] = useState({ total: 0, unread: 0 });
+  const [boardSignal, setBoardSignal] = useState(0);
+  const refreshNotices = useCallback(() => {
+    clearCountCache();
+    api.noticeSummary()
+      .then((result) => {
+        setInboundNotif({
+          total: Number(result?.inbound?.total) || 0,
+          unread: Number(result?.inbound?.unread) || 0,
+        });
+        if (result?.issues) setIssueCount(Number(result.issues.pending) || 0);
+      })
+      .catch(() => null);
+  }, []);
+  useEffect(() => {
+    if (user?.role === 'guest') return undefined;
+    const onFocus = () => refreshNotices();
+    onFocus();
+    const timer = setInterval(onFocus, 30000);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [user?.role, reloadToken, refreshNotices]);
+
+  /* Trang phát liệu vừa đổi trạng thái phiếu (xem / duyệt) → số trên tab cập nhật ngay. */
+  const applyIssueSummary = useCallback((summary) => {
+    if (!summary) { refreshNotices(); return; }
+    setIssueCount(Number(summary.pending ?? ((summary.new ?? 0) + (summary.seen ?? 0))) || 0);
+  }, [refreshNotices]);
 
   /* Việc tồn kho đang chờ thủ kho xử lý: đếm sẵn để hộp thông báo trên header cũng báo.
      Làm mới mỗi phút, khi quay lại cửa sổ, và NGAY SAU KHI ĐÓNG trang tồn kho (vừa xử lý xong).
@@ -367,20 +403,34 @@ export default function PoListPage({
 
   /**
    * Nút dưới bảng là "Lên kệ" hay "Đổi ô kệ" tuỳ dòng đang tick:
-   * - Chưa nằm trên kệ  → mở hộp "Lên kệ" (chọn ô + nhập số lượng lần này).
-   * - Đã nằm trên kệ rồi → mở hộp "Chuyển ô kệ" của đúng ô đang chứa PO đó.
-   * Trước đây cả hai đều mở hộp lên kệ nên bấm "Đổi ô kệ" mà lại thấy form nhập số lượng.
+   * - Một dòng đã nằm trên kệ → mở hộp "Chuyển ô kệ" của đúng ô đang chứa PO đó.
+   * - Còn lại (chưa lên kệ, hoặc tick nhiều dòng, hoặc đang ở tab "PO chưa về đủ")
+   *   → mở hộp "Lên kệ" cho tất cả các dòng đang tick, mỗi dòng xếp phần còn thiếu.
+   *   Tick nhiều dòng mà báo "chỉ chuyển 1 PO" là khó hiểu: người dùng đang muốn xếp hàng,
+   *   không phải sửa vị trí của từng ô.
    */
   const addToShelf = useCallback(async () => {
     const rows = [...selected.values()].filter(Boolean);
     if (!rows.length || shelfBusy) return;
     const onShelf = (row) => Boolean(row?.shelf_loc) || shelfLocs.has(shelfKeyOf(row));
-    if (!rows.every(onShelf)) {
-      setPlaceItems(rows);
-      return;
-    }
-    if (rows.length > 1) {
-      setNotice(t('shelf.moveOneOnly'));
+    if (rows.length > 1 || applied.short || !rows.every(onShelf)) {
+      /* Dòng đã xếp hết phần đã về mà vẫn còn trong danh sách (ví dụ PO chưa về đủ nhưng
+         đã lên kệ đủ số đặt) thì bỏ khỏi lần xếp này — nếu không, một dòng "không còn gì
+         để lên kệ" sẽ khoá luôn nút xác nhận của cả nhóm. */
+      const placeable = rows.filter((row) => {
+        const ordered = Number(row?.po_qty) || 0;
+        const placed = Number(row?.placed_qty) || 0;
+        return ordered <= 0 || ordered - placed > 0.0005;
+      });
+      if (!placeable.length) {
+        notifyWarn(t('shelf.nothingLeft'));
+        return;
+      }
+      /* Nói rõ dòng nào bị bỏ để người dùng không tưởng hệ thống nuốt mất dòng đã tick. */
+      setPlaceWarn(placeable.length < rows.length
+        ? t('shelf.someDone', { n: rows.length - placeable.length })
+        : '');
+      setPlaceItems(placeable);
       return;
     }
     /* Một dòng đã trên kệ: lấy đúng ô + số đang nằm trong ô để mở hộp chuyển ô. */
@@ -392,7 +442,7 @@ export default function PoListPage({
       const slots = Array.isArray(result?.slots) ? result.slots : [];
       const slot = slots[0];
       if (!slot?.loc) {
-        setNotice(t('shelf.moveNoSlot'));
+        notifyWarn(t('shelf.moveNoSlot'));
         return;
       }
       setMoveAsk({
@@ -409,11 +459,11 @@ export default function PoListPage({
         wh: warehouseOfLoc(slot.loc) || 'F3',
       });
     } catch {
-      setNotice(t('shelf.moveNoSlot'));
+      notifyWarn(t('shelf.moveNoSlot'));
     } finally {
       setShelfBusy(false);
     }
-  }, [selected, shelfBusy, shelfLocs, t]);
+  }, [selected, shelfBusy, shelfLocs, applied.short, t, notifyWarn]);
 
   /**
    * Xếp xong: cập nhật danh sách.
@@ -422,10 +472,11 @@ export default function PoListPage({
    */
   const placed = (result) => {
     setPlaceItems(null);
+    setPlaceWarn('');
     setSelected(new Map());
     /* Ô đích đã dùng xong: bỏ đi để lần "Lên kệ" sau không bị dính ô cũ. */
     setTargetLocs([]);
-    setNotice(t('wh.done', { n: result.added, loc: result.loc }));
+    notify(t('wh.done', { n: result.added, loc: result.loc }));
     setReloadToken((value) => value + 1);
     const first = result?.locs?.[0];
     if (result?.deferred && first) {
@@ -446,9 +497,9 @@ export default function PoListPage({
     setTargetLocs(found);
     setView('list');
     const rows = [...selected.values()].filter(Boolean);
-    if (rows.length && !shelfBusy) setPlaceItems(rows);
-    else if (found.length) setNotice(t('scan.tickHint'));
-  }, [selected, shelfBusy, t]);
+    if (rows.length && !shelfBusy) { setPlaceWarn(''); setPlaceItems(rows); }
+    else if (found.length) notify(t('scan.tickHint'));
+  }, [selected, shelfBusy, t, notify]);
 
   /** Bỏ một ô đã quét khỏi danh sách ô đích. */
   const removeTarget = useCallback((loc) => {
@@ -498,14 +549,14 @@ export default function PoListPage({
       const result = await api.saveShelf({ remove: keys });
       setShelfKeys((result.items ?? []).map((item) => item.key));
       setSelected(new Map());
-      setNotice(t('shelf.removed', { n: result.removed ?? keys.length }));
+      notify(t('shelf.removed', { n: result.removed ?? keys.length }));
       setReloadToken((value) => value + 1);
     } catch {
-      setNotice(t('shelf.saveFailed'));
+      notifyWarn(t('shelf.saveFailed'));
     } finally {
       setShelfBusy(false);
     }
-  }, [selected, shelfBusy, warehousesOfKey, t]);
+  }, [selected, shelfBusy, warehousesOfKey, t, notify, notifyWarn]);
 
   /* Bật/tắt dữ liệu mẫu: đổi tại chỗ, giữ nguyên tab và bộ lọc đang xem — không tải lại cả trang */
   const toggleDataMode = async () => {
@@ -554,7 +605,14 @@ export default function PoListPage({
           shelfCount={shelfLocs.size}
           rackCount={myRacks.length}
           issueCount={issueCount}
+          inboundNotif={inboundNotif}
           stockNotif={stockNotif}
+          onOpenInbound={() => {
+            /* Về trang Tổng quan (hộp Luồng nhập kho nằm ở đó) rồi ra hiệu mở hộp. */
+            showDashboard();
+            setBoardSignal((value) => value + 1);
+          }}
+          onRequestsChange={refreshNotices}
           onOpenStockNotif={(tab) => {
             setStockModalTab(tab || '');
             setStockOpen(true);
@@ -620,7 +678,6 @@ export default function PoListPage({
             shortageCount={data?.shortageTotal ?? 0}
             shelfMode={Boolean(applied.shelf)}
             shelfBusy={shelfBusy}
-            notice={notice}
             onToggleSelect={toggleSelect}
             onToggleSelectPage={toggleSelectPage}
             onShelfAdd={addToShelf}
@@ -648,7 +705,13 @@ export default function PoListPage({
 
         {openedViews.has('db') && (
           <div className="app-view" hidden={view !== 'db'}>
-            <DashboardPage onOpenWarehouse={showWarehouse} active={view === 'db'} dataMode={mode} />
+            <DashboardPage
+              onOpenWarehouse={showWarehouse}
+              active={view === 'db'}
+              dataMode={mode}
+              boardSignal={boardSignal}
+              onInboundUnreadChange={refreshNotices}
+            />
           </div>
         )}
 
@@ -666,7 +729,7 @@ export default function PoListPage({
 
         {openedViews.has('issue') && (
           <div className="app-view" hidden={view !== 'issue'}>
-            <IssuePage active={view === 'issue'} />
+            <IssuePage active={view === 'issue'} onSummary={applyIssueSummary} />
           </div>
         )}
       </div>
@@ -675,7 +738,8 @@ export default function PoListPage({
         <ShelfPlaceModal
           items={placeItems}
           initialLocs={targetLocKeys}
-          onClose={() => setPlaceItems(null)}
+          warn={placeWarn}
+          onClose={() => { setPlaceItems(null); setPlaceWarn(''); }}
           onDone={placed}
           /* Chưa khai báo dãy kệ: đóng hộp lên kệ, mở thẳng mục Cài đặt → Dãy kệ */
           onConfigureRacks={() => {
@@ -700,7 +764,7 @@ export default function PoListPage({
           onMoved={() => {
             setMoveAsk(null);
             setSelected(new Map());
-            setNotice(t('shelf.moved'));
+            notify(t('shelf.moved'));
             setReloadToken((value) => value + 1);
           }}
         />
@@ -732,6 +796,7 @@ export default function PoListPage({
           onPutaway={(row) => {
             /* Đóng chi tiết rồi mở hộp chọn ô kệ kho F3, giống nút "Lên kệ" ngoài danh sách */
             setDetail(null);
+            setPlaceWarn('');
             setPlaceItems([row]);
           }}
         />
@@ -747,6 +812,9 @@ export default function PoListPage({
         />
       )}
       {passwordOpen && <ChangePasswordModal onClose={() => setPasswordOpen(false)} />}
+
+      {/* Thông báo nhanh của các thao tác kho (trượt ra góc phải dưới, tự tắt). */}
+      <ToastHost />
     </div>
   );
 }

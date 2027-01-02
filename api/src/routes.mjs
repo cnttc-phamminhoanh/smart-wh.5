@@ -38,7 +38,8 @@ import { listDeductTasks, resolveDeductTask } from './deduct.mjs';
 import { listStTasks, resolveStTask } from './lot-st.mjs';
 import { runStockSync, stockSyncStatus } from './stock-sync.mjs';
 import { getFailPanel, getKpiDetail, getKpiSummary } from './kpi.mjs';
-import { loadInboundBoard } from './scm-notice.mjs';
+import { loadInboundBoard, inboundUnread } from './scm-notice.mjs';
+import { markRead as markNoticeRead } from './notice-reads.mjs';
 import { lotsOfPo } from './po-lots.mjs';
 import { readCache, writeCache } from './cache-disk.mjs';
 
@@ -348,6 +349,41 @@ apiRouter.post('/me/notices/read', async (req, res, next) => {
   try {
     const ids = Array.isArray(req.body?.ids) ? req.body.ids : [];
     res.json(await markNoticesRead(req.user.username, ids));
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * Một câu hỏi cho mọi số báo đỏ trên chuông (mỗi 30 giây / khi mở lại tab).
+ * Toàn bộ "đã xem" lưu theo TÀI KHOẢN trên server → mọi máy, mọi trình duyệt
+ * của cùng tài khoản hiện cùng một số.
+ */
+apiRouter.get('/notices/summary', async (req, res, next) => {
+  try {
+    const [inbound, requests, issues] = await Promise.all([
+      inboundUnread(req.user?.id ?? null),
+      listNotices(req.user.username, 1),
+      issueSummary(),
+    ]);
+    res.json({
+      inbound: { total: inbound.total, unread: inbound.unread.length, keys: inbound.unread.slice(0, 50) },
+      requests: { unread: requests.unread },
+      issues: { pending: issues.pending, new: issues.new },
+      at: new Date().toISOString(),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/** Đánh dấu đã xem một loại thông báo (body: {kind, keys}). */
+apiRouter.post('/notices/read', async (req, res, next) => {
+  try {
+    const kind = String(req.body?.kind ?? '');
+    const keys = Array.isArray(req.body?.keys) ? req.body.keys : [];
+    const marked = await markNoticeRead(req.user?.id ?? null, kind, keys);
+    res.json({ marked });
   } catch (error) {
     next(error);
   }
@@ -789,7 +825,8 @@ setTimeout(() => { if (useBiDatabase) warmPositions(); }, 9000);
  */
 apiRouter.get('/inbound-board', async (req, res, next) => {
   try {
-    res.json(await loadInboundBoard());
+    /* Truyền tài khoản để server trả thêm phiếu mới mà CHÍNH tài khoản này chưa xem. */
+    res.json(await loadInboundBoard({ userId: req.user?.id ?? null }));
   } catch (err) {
     next(err);
   }

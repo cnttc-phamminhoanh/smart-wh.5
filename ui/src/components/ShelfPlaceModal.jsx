@@ -211,7 +211,7 @@ function SlotSelect({ value, options, onChange, ariaLabel, variant = 'field' }) 
  * Người quản lý tự ước lượng số ô cần dùng, hệ thống gợi ý ô trống đúng khu nguyên liệu;
  * bấm vào ô khác trên sơ đồ để đổi nếu thấy gợi ý chưa hợp.
  */
-export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initialLoc = '', initialLocs = [], onClose, onDone, onConfigureRacks, requireRacks = true, slotOnly = false }) {
+export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initialLoc = '', initialLocs = [], onClose, onDone, onConfigureRacks, requireRacks = true, slotOnly = false, warn = '' }) {
   const { t, lang } = useI18n();
   /**
    * Các ô đã quét từ trước khi mở hộp (một hoặc nhiều ô). Hàng nhiều thì chia một PO
@@ -1310,15 +1310,26 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
     );
   }
 
+  /* Có dòng đã nằm một phần trên kệ ⇒ đây là lần xếp tiếp (PO chưa về đủ), không phải
+     lần lên kệ đầu tiên — dùng để đổi tiêu đề/nhãn cho khỏi lẫn. */
+  const repeatPlace = !slotOnly && items.some((row) => Number(row?.placed_qty) > 0);
+
   return (
     <div className="po-modal-root" role="presentation">
       <div className="po-modal-backdrop" onClick={onClose} />
-      <div className="place-modal is-wide" role="dialog" aria-modal="true" aria-label={t(slotOnly ? 'wh.titleLoc' : 'wh.title', { wh })}>
+      <div className="place-modal is-wide" role="dialog" aria-modal="true" aria-label={t(slotOnly ? 'wh.titleLoc' : (repeatPlace ? 'wh.titleAgain' : 'wh.title'), { wh })}>
         <div className="group-head">
           <div>
             <span className="pk-step-badge">{t('wh.step1Badge')}</span>
-            <h2>{t(slotOnly ? 'wh.titleLoc' : 'wh.title', { wh })}</h2>
-            <em className="pk-step-sub">{t('wh.step1Sub')}</em>
+            {/* Hàng đã có một phần trên kệ (lên kệ lần 2 trở đi): nói ngay để không lẫn
+                với lần xếp đầu tiên. */}
+            {repeatPlace && (
+              <span className="pk-step-badge is-again" title={t('wh.againTip')}>
+                {t('wh.againBadge')}
+              </span>
+            )}
+            <h2>{t(slotOnly ? 'wh.titleLoc' : (repeatPlace ? 'wh.titleAgain' : 'wh.title'), { wh })}</h2>
+            <em className="pk-step-sub">{t(repeatPlace ? 'wh.step1SubAgain' : 'wh.step1Sub')}</em>
           </div>
           <div className="pk-whs" role="group" aria-label={t('wh.whPick')} title={t('wh.whPick')}>
             {whList.map((code) => (
@@ -1480,8 +1491,23 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
                     <span className="pk-po-name">{row.mat_name}</span>
                     <span className="pk-po-qty">
                       {/* Dòng tồn kho (Cập nhật vị trí tồn kho) thì con số này là SỐ LƯỢNG TỒN,
-                          không phải số lượng đặt của PO — ghi đúng tên để không hiểu nhầm. */}
-                      {slotOnly ? t('wh.stockQty') : t('wh.poQty')}: <b>{formatNumber(row.po_qty)}</b>
+                          không phải số lượng đặt của PO — ghi đúng tên để không hiểu nhầm.
+                          Dòng đã lên kệ một phần thì hiện số CÒN LẠI, khỏi lặp lại số đặt
+                          (số đặt đã có trong ô "Đã lên kệ … / đặt …"). */}
+                      {slotOnly ? (
+                        <>
+                          {t('wh.stockQty')}: <b>{formatNumber(row.po_qty)}</b>
+                        </>
+                      ) : Number(row.placed_qty) > 0 ? (
+                        <>
+                          {t('wh.poLeft')}:{' '}
+                          <b>{formatNumber(Math.max(0, Number(row.po_qty) - Number(row.placed_qty)))}</b>
+                        </>
+                      ) : (
+                        <>
+                          {t('wh.poQty')}: <b>{formatNumber(row.po_qty)}</b>
+                        </>
+                      )}
                       {row.po_unit_no ? <i>{row.po_unit_no}</i> : null}
                     </span>
                     {picked.length > 0 && (
@@ -1753,6 +1779,8 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
               </em>
             )}
             {error && <em className="pk-error">{error}</em>}
+            {/* Nhắc trước khi xếp: vài dòng đã tick bị bỏ ra vì đã xếp kệ đủ. */}
+            {warn && <em className="pk-note">{warn}</em>}
             <button type="button" className="btn btn-ghost" onClick={onClose}>{t('wh.cancel')}</button>
             {!needConfig && (
               <button
@@ -1763,7 +1791,9 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
                 title={blockedRows.length ? t('wh.placeNothingLeft', { list: blockedRows.map((row) => row.po_no).join(' · ') }) : undefined}
               >
                 <PackagePlus size={14} />
-                {busy ? t('wh.saving') : t(slotOnly ? 'wh.confirmLoc' : 'wh.confirm')}
+                {busy
+                  ? t('wh.saving')
+                  : t(slotOnly ? 'wh.confirmLoc' : (repeatPlace ? 'wh.confirmAgain' : 'wh.confirm'))}
               </button>
             )}
           </div>

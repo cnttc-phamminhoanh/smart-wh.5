@@ -2127,7 +2127,13 @@ const StockPieList = memo(function StockPieList({
   );
 });
 
-function DashboardPage({ onOpenWarehouse, active = true, dataMode = 'db' }) {
+/**
+ * `boardSignal` : con số tăng dần mỗi lần người dùng bấm "phiếu mới chuyển sang Kho"
+ *                 trên chuông → mở hộp Luồng nhập kho ngay (hộp nằm trong trang này).
+ */
+function DashboardPage({
+  onOpenWarehouse, active = true, dataMode = 'db', boardSignal = 0, onInboundUnreadChange,
+}) {
   const { t, lang } = useI18n();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -2188,6 +2194,10 @@ function DashboardPage({ onOpenWarehouse, active = true, dataMode = 'db' }) {
   const [kpiSum, setKpiSum] = useState(null);
   /* Hộp "Luồng nhập kho" (bấm nhóm chip kho F7/F10 trên thẻ "Kệ hàng trống"). */
   const [boardOpen, setBoardOpen] = useState(false);
+  /* Chuông thông báo gọi mở hộp từ xa: mỗi lần tín hiệu tăng thì mở (kể cả đang mở). */
+  useEffect(() => {
+    if (boardSignal > 0) setBoardOpen(true);
+  }, [boardSignal]);
   useEffect(() => {
     const controller = new AbortController();
     api.kpiSummary(controller.signal)
@@ -2705,7 +2715,12 @@ function DashboardPage({ onOpenWarehouse, active = true, dataMode = 'db' }) {
         />
       </div>
 
-      {boardOpen && <InboundBoardModal onClose={() => setBoardOpen(false)} />}
+      {boardOpen && (
+        <InboundBoardModal
+          onClose={() => setBoardOpen(false)}
+          onUnreadChange={onInboundUnreadChange}
+        />
+      )}
     </div>
   );
 }

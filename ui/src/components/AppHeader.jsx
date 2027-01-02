@@ -29,11 +29,14 @@ export default function AppHeader({
   groupCount = 0,
   rackCount = 0,
   issueCount = 0,
+  inboundNotif,
   stockNotif,
   onOpenWarehouse,
   onOpenList,
   onOpenIssues,
+  onOpenInbound,
   onOpenStockNotif,
+  onRequestsChange,
   onOpenDashboard,
   onOpenQr,
   onOpenUsers,
@@ -176,14 +179,17 @@ export default function AppHeader({
 
         <LangSwitch />
 
-        {/* Hộp thông báo của tài khoản: phiếu phát liệu chờ duyệt + 2 việc tồn kho
-            (chọn ô kệ để trừ tồn / khai kho cho lô đã lên kệ) */}
+        {/* Hộp thông báo của tài khoản: phiếu mới chuyển sang Kho + phiếu phát liệu chờ duyệt
+            + yêu cầu nhập kho + 2 việc tồn kho (chọn ô kệ để trừ tồn / khai kho cho lô đã lên kệ) */}
         <NoticeBell
           enabled={user?.role !== 'guest'}
           issueCount={issueCount}
+          inbound={inboundNotif}
           stock={stockNotif}
           onOpenIssues={onOpenIssues}
+          onOpenInbound={onOpenInbound}
           onOpenStock={onOpenStockNotif}
+          onRequestsChange={onRequestsChange}
         />
 
         <div className="user-menu-wrap" ref={wrapRef}>

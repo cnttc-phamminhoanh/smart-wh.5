@@ -298,7 +298,6 @@ function PoTable({
   shelfBusy = false,
   /* Tài khoản khách: ẩn các nút thao tác, chỉ để xem. */
   readOnly = false,
-  notice = '',
   onToggleSelect,
   onToggleSelectPage,
   onShelfAdd,
@@ -407,7 +406,10 @@ function PoTable({
     : Boolean(row?.shelf_loc));
   const pickedOnShelf = [...picked.entries()].filter(([key, row]) => rowOnShelf(key, row)).length;
   // Toàn bộ dòng đang chọn đã nằm trên kệ: nút "Lên kệ" đổi nghĩa thành "đổi ô kệ".
-  const pickedAllOnShelf = pickedCount > 0 && pickedOnShelf === pickedCount;
+  // Đổi ô kệ chỉ làm được với ĐÚNG 1 PO (việc đó đụng vào ô đang chứa hàng thật).
+  // Tick nhiều dòng — kể cả nhiều dòng đã nằm trên kệ — thì nút vẫn là "Lên kệ":
+  // mở hộp lên kệ cho tất cả, mỗi dòng xếp phần còn thiếu của mình.
+  const pickedAllOnShelf = pickedCount === 1 && pickedOnShelf === 1 && !shortage;
   /* Chọn cả trang chỉ gom các dòng cùng một mã NPL: ưu tiên mã đang chọn, chưa chọn gì
      thì lấy mã của dòng đầu tiên — không bao giờ trộn nhiều mã trong một lần lên kệ. */
   const pickMat = lockedMat || rows[0]?.mat_no || '';
@@ -510,9 +512,6 @@ function PoTable({
               <span className="scan-chips-tip">{t('scan.tickHint')}</span>
             </span>
           )}
-          {/* Thông báo lên kệ / nhận ô vừa quét: để ngoài khối chip bị ẩn trên điện thoại,
-              nếu không thì quét tem xong trên điện thoại sẽ không thấy báo gì. */}
-          {notice && <span className="shelf-notice">{notice}</span>}
           {/* Điện thoại: nút quét mã đặt ngay trong bảng, vì nút trên header bị ẩn cho gọn. */}
           {onScan && !readOnly && (
             <button
@@ -635,7 +634,13 @@ function PoTable({
         <table className="po-table" ref={tableRef}>
           <thead>
             <tr>
-              {!readOnly && (
+              {/* Tab "PO chưa về đủ" không tick chọn: mỗi dòng là một đơn vị (PO + ID + mã NPL)
+                  và việc lên kệ ở đó là xếp tiếp cho đúng dòng ấy — làm hàng loạt rất dễ
+                  xếp nhầm số lượng của từng đơn.
+                  Vẫn giữ ô trống đúng bề rộng cột để chuyển tab bảng không bị co giật. */}
+              {!readOnly && (shortage ? (
+                <th className="col-check col-check-blank" scope="col" aria-hidden="true" />
+              ) : (
                 <th className="col-check" scope="col">
                   <input
                     type="checkbox"
@@ -647,7 +652,7 @@ function PoTable({
                     title={t('shelf.pickAllSame')}
                   />
                 </th>
-              )}
+              ))}
               {PO_COLUMNS.map((column) => {
                 const active = applied.sortBy === column.key;
                 const label = t(column.labelKey);
@@ -723,7 +728,10 @@ function PoTable({
                     const key = shelfKeyOf(row);
                     const onShelf = rowOnShelf(key, row);
                     return (
-                      !readOnly && (
+                      !readOnly && (shortage ? (
+                        /* Giữ chỗ đúng cột tick để bảng không đổi bề rộng khi chuyển tab. */
+                        <td className="col-check col-check-blank" aria-hidden="true" />
+                      ) : (
                         <td className="col-check" onClick={(event) => event.stopPropagation()}>
                           <input
                             type="checkbox"
@@ -735,7 +743,7 @@ function PoTable({
                             title={locked ? t('shelf.lockedHint') : (onShelf ? t('shelf.onShelf') : t('shelf.pickAria'))}
                           />
                         </td>
-                      )
+                      ))
                     );
                   })()}
                   {PO_COLUMNS.map((column) => (
@@ -831,7 +839,7 @@ function PoTable({
       {/* Thanh thao tác khi đã tick chọn PO.
           Ở đây CHỈ còn "Lên kệ": đổi ô kệ và bỏ khỏi kệ phải làm trong sơ đồ kho (bấm vào ô),
           vì đó là việc đụng tới hàng đang nằm thật trên kệ, làm từ danh sách rất dễ nhầm ô. */}
-      {pickedCount > 0 && (
+      {pickedCount > 0 && !shortage && (
         <div className="shelf-bar" role="region" aria-label={t('shelf.barTitle')}>
           <span className="shelf-bar-count">{t('shelf.selected', { n: formatNumber(pickedCount) })}</span>
           <button

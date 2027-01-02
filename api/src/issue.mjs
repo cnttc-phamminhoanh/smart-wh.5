@@ -94,16 +94,18 @@ export const syncIssueNotices = async ({ force = false } = {}) => {
 };
 
 /** Đếm nhanh cho huy hiệu trên tab (chỉ phiếu đã in + chưa duyệt, giống danh sách). */
+const withPending = (counts) => ({ ...counts, pending: (counts.new || 0) + (counts.seen || 0) });
+
 export const issueSummary = async () => {
   /* Chế độ dữ liệu mẫu: đếm theo trạng thái trong file mẫu, không truy vấn ERP. */
   if (!sqlData()) {
     const sheets = Array.isArray(demoStore.allIssues()?.sheets) ? demoStore.allIssues().sheets : [];
-    return {
+    return withPending({
       new: sheets.filter((item) => item.status === 'new').length,
       seen: sheets.filter((item) => item.status === 'seen').length,
       approved: sheets.filter((item) => item.status === 'approved').length,
       rejected: sheets.filter((item) => item.status === 'rejected').length,
-    };
+    });
   }
   const rows = await query(`
     SELECT
@@ -119,12 +121,13 @@ export const issueSummary = async () => {
         AND ISNULL(h.sheet_sta, '') = @open
     )`, { printed: PRINTED, open: NOT_APPROVED });
   const row = rows[0] ?? {};
-  return {
+  /* pending = đã mở xem hay chưa đều tính: những phiếu này VẪN chờ kho duyệt. */
+  return withPending({
     new: Number(row.fresh) || 0,
     seen: Number(row.seen) || 0,
     approved: Number(row.approved) || 0,
     rejected: Number(row.rejected) || 0,
-  };
+  });
 };
 
 /** Danh sách phiếu phát liệu kèm số dòng, số mã NPL. */
@@ -132,14 +135,16 @@ export const listIssues = async ({
   q = '', status = '', page = 1, pageSize = 20,
 } = {}) => {
   const term = String(q ?? '').trim();
-  const wantStatus = ['new', 'seen', 'approved', 'rejected'].includes(status) ? status : '';
+  /* 'pending' = trạng thái ghép: chưa xem + đã xem nhưng chưa duyệt (chờ duyệt). */
+  const wantStatus = ['new', 'seen', 'approved', 'rejected', 'pending'].includes(status) ? status : '';
   const take = Math.min(Math.max(Number(pageSize) || 20, 1), 200);
   const current = Math.max(Number(page) || 1, 1);
   const skip = (current - 1) * take;
 
   if (!sqlData()) {
     let sheets = Array.isArray(demoStore.allIssues()?.sheets) ? demoStore.allIssues().sheets : [];
-    if (wantStatus) sheets = sheets.filter((item) => item.status === wantStatus);
+    if (wantStatus === 'pending') sheets = sheets.filter((item) => item.status === 'new' || item.status === 'seen');
+    else if (wantStatus) sheets = sheets.filter((item) => item.status === wantStatus);
     if (term) {
       const needle = term.toLowerCase();
       sheets = sheets.filter((item) => [item.sheet_no, item.mat_first, item.lot_first]
@@ -155,7 +160,8 @@ export const listIssues = async ({
 
   const params = {
     q: term ? `%${term}%` : '',
-    status: wantStatus,
+    status: wantStatus === 'pending' ? '' : wantStatus,
+    pending: wantStatus === 'pending' ? 1 : 0,
     skip,
     take,
     printed: PRINTED,
@@ -164,6 +170,7 @@ export const listIssues = async ({
 
   const where = `
     WHERE (@status = '' OR n.status = @status)
+      AND (@pending = 0 OR n.status IN ('new', 'seen'))
       AND EXISTS (
         SELECT 1 FROM dbo.scm_out1 h1 WITH (NOLOCK)
         WHERE h1.sheet_no = n.sheet_no

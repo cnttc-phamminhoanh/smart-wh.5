@@ -555,7 +555,8 @@ export default function PoDetailDrawer({ row, onClose, onPutaway }) {
             }}
           >
             <Boxes size={14} />
-            {t('putaway.button')}
+            {/* Đã có một phần trên kệ: nút nói rõ đây là lần xếp tiếp, không phải lần đầu. */}
+            {t(Number(row?.placed_qty) > 0 ? 'putaway.buttonAgain' : 'putaway.button')}
           </button>
         </footer>
       </div>
