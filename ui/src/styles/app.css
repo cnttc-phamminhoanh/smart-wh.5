@@ -11040,9 +11040,24 @@ button.pk-date:hover {
 }
 .pk-po-qty i {
   font-style:normal;
+  margin-left:3px;
   font-size:8.5px;
   font-weight:600;
   color:#9a8cae;
+}
+/* "còn phải xếp 900 (tạm nhập 1.200)" — phần trong ngoặc nhạt hơn số chính */
+.pk-po-qty .pk-po-base {
+  font-weight:500;
+  color:#a79bb8;
+}
+/* Đơn vị (YD, KG…) ngay bên phải ô nhập số lượng mỗi ô — không có viền, chữ nhỏ */
+.pk-split-unit {
+  flex:none;
+  min-width:20px;
+  font-size:9px;
+  font-weight:700;
+  color:#9a8cae;
+  letter-spacing:.02em;
 }
 .pk-split-even {
   font-size:9px;

@@ -418,9 +418,11 @@ export default function PoListPage({
          đã lên kệ đủ số đặt) thì bỏ khỏi lần xếp này — nếu không, một dòng "không còn gì
          để lên kệ" sẽ khoá luôn nút xác nhận của cả nhóm. */
       const placeable = rows.filter((row) => {
-        const ordered = Number(row?.po_qty) || 0;
+        /* Mốc để xếp: có tạm nhập thì lấy tạm nhập, không có mới lấy số đặt (giống hộp lên kệ). */
+        const temp = Number(row?.temp_rcv_qty) || 0;
+        const base = temp > 0 ? temp : (Number(row?.po_qty) || 0);
         const placed = Number(row?.placed_qty) || 0;
-        return ordered <= 0 || ordered - placed > 0.0005;
+        return base <= 0 || base - placed > 0.0005;
       });
       if (!placeable.length) {
         notifyWarn(t('shelf.nothingLeft'));
