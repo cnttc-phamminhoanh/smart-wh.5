@@ -351,10 +351,14 @@ const SlotDrawer = memo(function SlotDrawer({
                 {/* Luôn hiện ô "số lượng đặt": PO thuộc loại đơn chưa có trong pur_order2
                     thì ghi "–" để người xem biết là thiếu dữ liệu, không phải bị ẩn. */}
                 <span className="whd-chip">
-                  <em>{t('wh.poQty')}</em>
-                  {entry.po_qty == null
-                    ? '–'
-                    : `${formatNumber(entry.po_qty)} ${entry.po_unit || entry.unit}`}
+                  <em>{entry.stock ? t('wh.stockQty') : t('wh.poQty')}</em>
+                  {entry.stock
+                    ? (entry.stock_qty == null
+                      ? '–'
+                      : `${formatNumber(entry.stock_qty)} ${entry.unit}`)
+                    : entry.po_qty == null
+                      ? '–'
+                      : `${formatNumber(entry.po_qty)} ${entry.po_unit || entry.unit}`}
                 </span>
                 {entry.qty != null && (
                   <span className="whd-chip is-slot">

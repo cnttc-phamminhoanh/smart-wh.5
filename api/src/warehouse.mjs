@@ -458,6 +458,8 @@ const rowToEntry = (row) => ({
      Hàng đã nằm trong kho thì không bao giờ được gửi yêu cầu nhập kho chính thức nữa —
      kể cả sau này mở lại nút, các dòng này vẫn khoá. */
   stock: Number(row.add_flag) === 3 || !!(row.pn_no ?? ''),
+  /* Số tồn hiện tại của mã + lô (bi_stock) — chỉ dòng tồn kho mới có, attachStockQty gắn sau. */
+  stock_qty: null,
   at: row.placed_at instanceof Date ? row.placed_at.toISOString() : row.placed_at,
   on: isoDay(row.placed_on) || isoDay(row.placed_at),
   by: row.placed_by ?? '',
@@ -684,6 +686,38 @@ const attachPoQty = async (slots) => {
   });
 };
 
+/**
+ * Dòng lên kệ TỪ DANH SÁCH TỒN KHO: gắn số lượng tồn hiện tại của mã + lô (sổ tồn
+ * bi_stock, cộng mọi kho) để thẻ hàng trong ô hiện "Số lượng tồn" thay cho "số lượng
+ * đặt" — dòng tồn kho không có số đặt, trước đây ô đó chỉ hiện "–".
+ */
+const attachStockQty = async (slots) => {
+  const list = Object.values(slots).flat().filter((entry) => entry.stock && entry.mat_no);
+  if (!list.length) return;
+  const mats = [...new Set(list.map((entry) => String(entry.mat_no).trim()))];
+  let rows;
+  try {
+    rows = await biQuery(`
+      SELECT LTRIM(RTRIM(goods_no)) AS mat,
+             LTRIM(RTRIM(ISNULL(made_lot, ''))) AS lot,
+             SUM(end_qty) AS qty
+      FROM dbo.bi_stock WITH (NOLOCK)
+      WHERE end_qty > 0 AND goods_no IN (${mats.map((m) => `'${m.replace(/'/g, "''")}'`).join(',')})
+      GROUP BY LTRIM(RTRIM(goods_no)), LTRIM(RTRIM(ISNULL(made_lot, '')))`);
+  } catch {
+    return;
+  }
+  const byLot = new Map();
+  rows.forEach((row) => {
+    const key = `${String(row.mat).trim().toUpperCase()}|${String(row.lot).trim()}`;
+    byLot.set(key, (Number(byLot.get(key)) || 0) + (Number(row.qty) || 0));
+  });
+  list.forEach((entry) => {
+    const key = `${String(entry.mat_no).trim().toUpperCase()}|${String(entry.lot ?? '').trim()}`;
+    if (byLot.has(key)) entry.stock_qty = byLot.get(key);
+  });
+};
+
 /* Quy tắc TIÊN QUYẾT (chủ kho chốt): chỉ "Tồn kho" khi lô đã có ĐƠN NHẬP KHO CHÍNH THỨC
    bên ERP — phiếu nhận mua pur_in2 (hàng mua) hoặc phiếu nhập kho scm_in2 (TP/BTP) đã ghi sổ
    (sheet_sta = '1'). Không có chứng từ nhập kho thì dù đang nằm trên kệ vẫn KHÔNG phải Tồn kho
@@ -894,7 +928,7 @@ const attachTimes = async (slots) => {
 const enrichItems = async (items) => {
   if (!Array.isArray(items) || !items.length) return items;
   const bag = { '': items };
-  await attachPoQty(bag);
+  await Promise.all([attachPoQty(bag), attachStockQty(bag)]);
   await attachInspect(bag);
   return items;
 };
@@ -916,8 +950,9 @@ export const getWarehouse = async (rawWh) => {
     /* Lô đã có phiếu nhập kho chính thức trong ERP → trạng thái "Tồn kho" trên sơ đồ.
        Chạy trước để điền số lô / số kho còn thiếu cho các dòng cũ. */
     await attachInbound(slots);
-    /* Hai phần chú thích còn lại độc lập nhau: số lượng đặt của PO và trạng thái kiểm. */
-    await Promise.all([attachPoQty(slots), attachInspect(slots), attachTimes(slots)]);
+    /* Các phần chú thích độc lập nhau: số lượng đặt của PO, số tồn của dòng tồn kho,
+       trạng thái kiểm và số lần lên kệ. */
+    await Promise.all([attachPoQty(slots), attachStockQty(slots), attachInspect(slots), attachTimes(slots)]);
   } else {
     const store = readStore(wh);
     slots = {};

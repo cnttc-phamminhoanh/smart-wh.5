@@ -162,14 +162,14 @@ export default function PoListPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialScanLoc]);
 
-  /* Số phiếu phát liệu CHỜ DUYỆT (chưa xem + đã xem nhưng chưa duyệt): hiện trên tab.
-     Trước đây lấy số "chưa xem" ở header nhưng số "chờ duyệt" ở trang phát liệu nên hai
-     chỗ lệch nhau; giờ cả hai dùng cùng một phép đếm (summary.pending) từ server. */
+  /* Số phiếu phát liệu CHỜ DUYỆT (chưa xem) hiện trên tab. Duyệt làm bên ERP nên app
+     chỉ báo "có phiếu mới chưa xem"; cùng một phép đếm (new) với nút "Chờ duyệt" trong
+     trang phát liệu — hết lệch số giữa header và trang. */
   useEffect(() => {
     const controller = new AbortController();
     const tick = () => {
       api.issuesSummary(controller.signal)
-        .then((result) => setIssueCount(result?.pending ?? (result?.new ?? 0)))
+        .then((result) => setIssueCount(result?.new ?? 0))
         .catch(() => null);
     };
     tick();
@@ -193,7 +193,7 @@ export default function PoListPage({
           total: Number(result?.inbound?.total) || 0,
           unread: Number(result?.inbound?.unread) || 0,
         });
-        if (result?.issues) setIssueCount(Number(result.issues.pending) || 0);
+        if (result?.issues) setIssueCount(Number(result.issues.new) || 0);
       })
       .catch(() => null);
   }, []);
@@ -209,10 +209,10 @@ export default function PoListPage({
     };
   }, [user?.role, reloadToken, refreshNotices]);
 
-  /* Trang phát liệu vừa đổi trạng thái phiếu (xem / duyệt) → số trên tab cập nhật ngay. */
+  /* Trang phát liệu vừa đổi trạng thái phiếu (mở xem) → số trên tab cập nhật ngay. */
   const applyIssueSummary = useCallback((summary) => {
     if (!summary) { refreshNotices(); return; }
-    setIssueCount(Number(summary.pending ?? ((summary.new ?? 0) + (summary.seen ?? 0))) || 0);
+    setIssueCount(Number(summary.new) || 0);
   }, [refreshNotices]);
 
   /* Việc tồn kho đang chờ thủ kho xử lý: đếm sẵn để hộp thông báo trên header cũng báo.

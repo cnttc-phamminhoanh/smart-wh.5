@@ -939,6 +939,7 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
       /* Số lượng lên kệ lần này phải > 0 và không vượt phần còn phải lên kệ của PO
          (hàng về nhiều đợt: mỗi đợt chỉ xếp phần vừa về, phần thiếu vẫn để xếp tiếp sau). */
       const bad = [];
+      const eqBad = [];
       const nothing = [];
       items.forEach((row, index) => {
         const locs = locLists[index] ?? [];
@@ -947,12 +948,27 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
         /* Đã lên kệ hết phần hàng đã về: nói rõ để không tưởng là nhập sai. */
         if (cap === 0) { nothing.push(row.po_no); return; }
         const sum = round3(splitSum(index, locs));
-        if (!(sum > 0) || (cap !== null && sum > cap + 0.0005)) {
-          bad.push(`${row.po_no}: ${formatNumber(sum)} / ${formatNumber(cap ?? 0)}`);
+        /* Cập nhật vị trí TỒN KHO: lượng tồn đang có bao nhiêu thì phải xếp đủ bấy nhiêu
+           vào các ô đã chọn — tổng các ô BẰNG đúng số tồn (nhập ít hơn là làm mất một phần
+           tồn, nhập nhiều hơn là tự tạo tồn ảo). Lên kệ theo PO thì chỉ cần không vượt phần
+           còn thiếu, vì hàng về nhiều đợt là bình thường. */
+        const exact = slotOnly && cap !== null;
+        if (!(sum > 0)
+          || (cap !== null && sum > cap + 0.0005)
+          || (exact && sum < cap - 0.0005)) {
+          if (exact) {
+            /* Dòng tồn kho: nhắc theo mã hàng + lô (dễ nhận ra hơn số phiếu nhập kho). */
+            const label = [row.mat_no, row.mat_lot || row.lot].filter(Boolean).join(' · ') || row.po_no;
+            eqBad.push(`${label}: ${formatNumber(sum)} / ${formatNumber(cap)}`);
+          } else bad.push(`${row.po_no}: ${formatNumber(sum)} / ${formatNumber(cap ?? 0)}`);
         }
       });
       if (nothing.length) {
         setError(t('wh.placeNothingLeft', { list: nothing.join(' · ') }));
+        return;
+      }
+      if (eqBad.length) {
+        setError(t('wh.placeEqErr', { detail: eqBad.join(' · ') }));
         return;
       }
       if (bad.length) {
@@ -1621,17 +1637,25 @@ export default function ShelfPlaceModal({ items, frames, defaultWh = 'F3', initi
                                   </label>
                                 ))}
                               </div>
-                              {cap > 0 && (
-                                <div
-                                  className="pk-split-sum"
-                                  data-bad={sum > cap + 0.0005 || !(sum > 0)}
-                                >
-                                  {t('wh.splitSum', {
-                                    sum: formatNumber(sum),
-                                    total: formatNumber(cap),
-                                  })}
-                                </div>
-                              )}
+                              {cap > 0 && (() => {
+                                /* Tồn kho: tổng các ô phải BẰNG số tồn; lên kệ PO: chỉ cần ≤ phần còn thiếu. */
+                                const exact = slotOnly;
+                                const badSum = !(sum > 0) || sum > cap + 0.0005 || (exact && sum < cap - 0.0005);
+                                const diff = round3(cap - sum);
+                                return (
+                                  <div className="pk-split-sum" data-bad={badSum}>
+                                    {exact
+                                      ? t('wh.splitSumEq', { sum: formatNumber(sum), total: formatNumber(cap) })
+                                      : t('wh.splitSum', { sum: formatNumber(sum), total: formatNumber(cap) })}
+                                    {exact && diff > 0.0005 && (
+                                      <em className="pk-split-diff">{t('wh.splitShort', { diff: formatNumber(diff) })}</em>
+                                    )}
+                                    {exact && diff < -0.0005 && (
+                                      <em className="pk-split-diff">{t('wh.splitOver', { diff: formatNumber(-diff) })}</em>
+                                    )}
+                                  </div>
+                                );
+                              })()}
                             </div>
                           )}
                           {/* Khu 2: ghi chú riêng của người dùng — không dùng để chia số lượng */}

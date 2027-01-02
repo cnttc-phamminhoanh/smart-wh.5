@@ -11099,6 +11099,14 @@ button.pk-date:hover {
 .pk-split-sum[data-bad=true] {
   color:#c02b52;
 }
+/* Dòng phụ "còn thiếu / thừa bao nhiêu" dưới tổng các ô — nhấn bằng màu + chữ đậm */
+.pk-split-diff {
+  margin-left:6px;
+  font-style:normal;
+  color:#c02b52;
+  text-decoration:underline dotted;
+  text-underline-offset:2px;
+}
 .pk-colors {
   display:flex;
   align-items:center;
@@ -11576,25 +11584,28 @@ button.pk-date:hover {
 .table-scroll[data-busy="true"] { opacity:.55; pointer-events:none; transition:opacity .12s ease; }
 
 /* Bộ lọc trạng thái dạng viên thuốc phân đoạn */
+/* Nhóm lọc trạng thái: một khối "công tắc chuyển" liền nhau, nền xám tím phẳng KHÔNG viền —
+   khác hẳn ô tìm kiếm (trắng + viền) để không bị nhầm là ô nhập. Nút đang chọn nổi lên
+   màu trắng; số đếm là chip tím nhạt (không dùng đỏ, đỏ chỉ dành cho số báo "có cái mới"). */
 .issue-seg {
   display:inline-flex;
   align-items:center;
   gap:2px;
   padding:3px;
   border-radius:999px;
-  background:#f8f3fc;
-  border:1px solid var(--line);
+  background:#efe9f4;
+  border:1px solid transparent;
 }
 .issue-seg-btn {
   display:inline-flex;
   align-items:center;
   gap:6px;
-  height:30px;
-  padding:0 13px;
+  height:26px;
+  padding:0 11px;
   border:0;
   border-radius:999px;
   background:transparent;
-  color:var(--ink-2);
+  color:#6f6479;
   font-family:inherit;
   font-size:12px;
   font-weight:700;
@@ -11602,26 +11613,27 @@ button.pk-date:hover {
   cursor:pointer;
   transition:background .15s ease,color .15s ease,box-shadow .15s ease;
 }
-.issue-seg-btn:hover { background:#fff; color:var(--brand-ink); }
+.issue-seg-btn:hover { background:#ffffff8c; color:var(--ink); }
 .issue-seg-btn[data-on="true"] {
-  background:#f47ba6;
-  color:#fff;
-  box-shadow:0 6px 14px -10px #ff7aa880;
+  background:#fff;
+  color:var(--brand-ink);
+  box-shadow:0 1px 2px #3b2a4a1f, 0 0 0 1px #3b2a4a0a;
 }
 .issue-seg-btn b {
   display:inline-flex;
   align-items:center;
   justify-content:center;
-  min-width:18px;
-  height:17px;
-  padding:0 5px;
+  min-width:16px;
+  height:16px;
+  padding:0 4px;
   border-radius:999px;
-  background:#d92d20;
-  color:#fff;
+  background:#e2d8ec;
+  color:#5e4a6e;
   font-size:10px;
   font-weight:800;
+  line-height:1;
 }
-.issue-seg-btn[data-on="true"] b { background:#d92d20; color:#fff; }
+.issue-seg-btn[data-on="true"] b { background:#fbe0ec; color:#b8326a; }
 
 /* Danh sách phiếu */
 .issue-table { table-layout:fixed; }
@@ -11994,48 +12006,27 @@ button.pk-date:hover {
   border-top:1px solid #f3e8fb;
 }
 .issue-detail-foot[data-done="true"] { align-items:flex-end; }
-.issue-approve-row { display:flex; gap:10px; align-items:center; }
-/* Nói rõ bấm "Duyệt" làm gì — chữ nhỏ, không tranh chỗ với nút */
+/* Dải nhắc "duyệt làm bên ERP" ở chân chi tiết — nền nhạt, không phải nút bấm */
 .issue-approve-hint {
+  display:flex;
+  align-items:flex-start;
+  gap:8px;
   margin:0;
-  font-size:11.5px;
+  padding:9px 12px;
+  border-radius:12px;
+  background:#f7f3f9;
+  font-size:12px;
   line-height:1.45;
-  color:#8a7a8f;
+  color:#6f6479;
 }
 .issue-approve-hint::before {
   content:"";
-  display:inline-block;
-  width:6px; height:6px;
-  margin-right:6px;
+  flex:0 0 auto;
+  width:8px; height:8px;
+  margin-top:5px;
   border-radius:50%;
-  background:#d9c3d0;
-  vertical-align:1px;
+  background:#c9b6d6;
 }
-.issue-note {
-  flex:1 1 auto;
-  min-width:0;
-  height:42px;
-  padding:0 14px;
-  border:1.5px solid #efdfef;
-  border-radius:13px;
-  background:#fff;
-  font-size:13px;
-  color:var(--ink);
-  outline:none;
-  transition:border-color .15s ease,box-shadow .15s ease;
-}
-.issue-note:focus { border-color:#ffb0cb; box-shadow:0 0 0 4px #ff8fb129; }
-.issue-approve {
-  height:42px;
-  padding:0 20px;
-  border-radius:13px;
-  font-weight:800;
-  background:#e8709c;
-  border:none;
-  color:#fff;
-  box-shadow:0 8px 18px -13px #ff7aa8cc;
-}
-.issue-approve:hover { background:#dd5f8d; }
 .issue-done {
   display:inline-flex;
   align-items:center;
@@ -17763,8 +17754,6 @@ button.pk-date:hover {
     font-size:9px; font-weight:900; letter-spacing:.03em; text-transform:uppercase; color:#a294b8;
   }
   .issue-detail-foot { flex-direction:column; align-items:stretch; gap:8px; }
-  .issue-detail-foot .issue-note { width:100%; }
-  .issue-detail-foot .btn { width:100%; justify-content:center; height:40px; }
 
   /* --- Quản lý tài khoản: bảng → thẻ --- */
   .users-head { flex-wrap:wrap; gap:8px; }
